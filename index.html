@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>大模型评测样本核验工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f6f8; color: #1f2328; font-size: 14px;
+  }
+  header {
+    background: #fff; border-bottom: 1px solid #e1e4e8; padding: 12px 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    padding: 6px 14px; border: 1px solid #d0d7de; background: #fff; border-radius: 6px;
+    cursor: pointer; font-size: 13px; color: #1f2328; transition: all 0.15s;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .btn.primary { background: #0969da; color: #fff; border-color: #0969da; }
+  .btn.primary:hover { background: #0860c8; }
+  .btn.warn { background: #fff8c5; border-color: #d4a72c; }
+  .btn.danger { background: #fff; color: #cf222e; border-color: #cf222e; }
+  .btn.danger:hover { background: #ffebe9; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.sm { padding: 3px 8px; font-size: 12px; }
+
+  .file-input { display: none; }
+  .file-label {
+    padding: 6px 14px; border: 1px dashed #0969da; background: #f0f7ff; border-radius: 6px;
+    cursor: pointer; color: #0969da; font-size: 13px;
+  }
+  .file-label:hover { background: #dcefff; }
+
+  .stats { display: flex; gap: 14px; margin-left: auto; font-size: 13px; color: #57606a; align-items: center; flex-wrap: wrap; }
+  .stats span b { color: #1f2328; }
+  .stats .todo { color: #9a6700; }
+  .stats .done { color: #1a7f37; }
+  .stats .issue { color: #cf222e; }
+
+  main { padding: 16px 20px; }
+  .empty {
+    text-align: center; padding: 80px 20px; color: #57606a;
+    background: #fff; border-radius: 8px; border: 1px solid #e1e4e8;
+  }
+  .empty h2 { font-weight: 500; color: #1f2328; }
+  .empty p { line-height: 1.7; }
+  .empty code {
+    background: #f6f8fa; padding: 2px 6px; border-radius: 3px; font-size: 12px;
+  }
+
+  /* pin field manager */
+  .pin-toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: #fff; border: 1px solid #e1e4e8; border-radius: 8px;
+    margin-bottom: 10px; font-size: 12px; flex-wrap: wrap;
+  }
+  .pin-toolbar .pin-label { color: #57606a; font-weight: 500; }
+  .pin-toolbar .pin-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 12px; font-size: 12px;
+    background: #ddf4ff; color: #0969da; border: 1px solid #b6e3ff;
+    cursor: pointer;
+  }
+  .pin-toolbar .pin-chip:hover { background: #b6e3ff; }
+  .pin-toolbar .pin-chip .x { font-weight: bold; opacity: 0.6; }
+  .pin-toolbar select {
+    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px;
+    background: #fff; font-size: 12px;
+  }
+
+  /* table view */
+  .table-view { background: #fff; border-radius: 8px; border: 1px solid #e1e4e8; overflow: hidden; }
+  .table-scroll { overflow: auto; max-height: calc(100vh - 260px); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td {
+    border: 1px solid #eaecef; padding: 6px 8px; text-align: left; vertical-align: top;
+    min-width: 120px; max-width: 320px;
+  }
+  th {
+    background: #f6f8fa; font-weight: 600; position: sticky; top: 0; z-index: 2;
+    white-space: nowrap;
+  }
+  th.col-idx, td.col-idx { min-width: 50px; width: 50px; text-align: center; background: #f6f8fa; }
+  th.col-img, td.col-img { text-align: center; }
+  th.col-status, td.col-status { min-width: 100px; width: 100px; }
+  td.col-img img {
+    object-fit: cover; border-radius: 4px; cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    transition: transform 0.15s;
+  }
+  td.col-img img:hover { transform: scale(1.03); }
+  td.editable { cursor: text; }
+  td.editable:hover { background: #f6f8fa; }
+  td.modified { background: #fff8c5; }
+  td[contenteditable="true"]:focus { outline: 2px solid #0969da; background: #fff; }
+  tr.status-done td.col-status { background: #dafbe1; color: #1a7f37; }
+  tr.status-issue td.col-status { background: #ffebe9; color: #cf222e; }
+  tr.status-todo td.col-status { background: #fff8c5; color: #9a6700; }
+  tr.status-skip td.col-status { background: #eaeef2; color: #57606a; }
+  th.col-pinned {
+    background: #fff8dc; color: #7a5100;
+    border-bottom: 2px solid #f0b429;
+  }
+  td.col-pinned {
+    background: #fffdf5;
+    border-left: 2px solid #f0b429;
+    font-weight: 500;
+  }
+  td.col-pinned.modified { background: #fff3b0; }
+  tr:hover td.col-pinned { background: #fff7d6; }
+
+  .toolbar-panel {
+    padding: 10px 12px; background: #f6f8fa; border-bottom: 1px solid #e1e4e8;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .toolbar-panel input, .toolbar-panel select {
+    padding: 4px 8px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px;
+    background: #fff;
+  }
+  .toolbar-panel label { color: #57606a; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+  .toolbar-panel .sep { width: 1px; height: 20px; background: #d0d7de; }
+
+  /* field filter chips */
+  .filter-chips {
+    display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px;
+    background: #fffbea; border-bottom: 1px solid #f0e0a3;
+  }
+  .filter-chips:empty { display: none; }
+  .filter-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; background: #fff; border: 1px solid #d4a72c;
+    border-radius: 14px; font-size: 12px; color: #7a5100;
+  }
+  .filter-chip .x { cursor: pointer; font-weight: bold; opacity: 0.6; padding: 0 2px; }
+  .filter-chip .x:hover { opacity: 1; color: #cf222e; }
+  .filter-chip .fname { font-weight: 600; }
+  .filter-chip .fop { color: #57606a; }
+  .filter-chip .fval { color: #0969da; }
+
+  .add-filter-row {
+    display: flex; gap: 6px; align-items: center;
+    padding: 6px 10px; background: #fff; border: 1px dashed #d0d7de; border-radius: 14px;
+  }
+  .add-filter-row select, .add-filter-row input {
+    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px;
+    background: #fff;
+  }
+
+  /* modal */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    animation: fadeIn 0.15s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+  .modal {
+    background: #fff; border-radius: 10px; max-width: 92vw; max-height: 92vh;
+    width: 1200px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  }
+  .modal-head {
+    padding: 12px 16px; border-bottom: 1px solid #e1e4e8;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .modal-head .idx { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  .modal-head .idx input {
+    width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; text-align: center;
+  }
+  .modal-head .close {
+    margin-left: auto; cursor: pointer; color: #57606a; font-size: 22px;
+    border: none; background: transparent; padding: 0 8px;
+  }
+  .modal-body {
+    padding: 16px; overflow: auto;
+    display: grid; grid-template-columns: minmax(320px, 1fr) minmax(400px, 1.2fr); gap: 20px;
+  }
+  @media (max-width: 900px) { .modal-body { grid-template-columns: 1fr; } }
+  .img-panel { min-width: 0; }
+  .img-panel .url {
+    font-size: 12px; color: #57606a; word-break: break-all; margin-bottom: 8px;
+  }
+  .img-panel .url a { color: #0969da; text-decoration: none; }
+  .img-panel .url a:hover { text-decoration: underline; }
+  .img-panel img {
+    width: 100%; max-height: 65vh; object-fit: contain; border-radius: 6px;
+    background: #f6f8fa; border: 1px solid #eaecef;
+  }
+  .img-panel .img-err {
+    padding: 40px; text-align: center; color: #cf222e; background: #ffebe9;
+    border-radius: 6px; font-size: 12px;
+  }
+
+  .fields-panel { min-width: 0; }
+  .status-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+  .status-bar button {
+    flex: 1; padding: 10px 8px; border: 2px solid #d0d7de; background: #fff; border-radius: 8px;
+    cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s;
+  }
+  .status-bar button:hover { transform: translateY(-1px); }
+  .status-bar button.active[data-status="todo"] { background: #fff8c5; border-color: #d4a72c; color: #7a5100; }
+  .status-bar button.active[data-status="done"] { background: #dafbe1; border-color: #1a7f37; color: #1a7f37; }
+  .status-bar button.active[data-status="issue"] { background: #ffebe9; border-color: #cf222e; color: #cf222e; }
+  .status-bar button.active[data-status="skip"] { background: #eaeef2; border-color: #57606a; color: #57606a; }
+
+  .fields-section-title {
+    font-size: 12px; color: #57606a; font-weight: 600;
+    margin: 6px 0 8px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .fields-section-title.pinned { color: #0969da; }
+  .fields-section-divider { height: 1px; background: #eaecef; margin: 14px 0 12px; }
+
+  .field-row { margin-bottom: 10px; }
+  .field-row label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #57606a; margin-bottom: 3px; font-weight: 500;
+  }
+  .field-row .fid { font-size: 11px; color: #8b949e; font-weight: normal; }
+  .field-row.pinned {
+    background: linear-gradient(90deg, #fff7d6 0%, #fffdf5 100%);
+    border-left: 4px solid #f0b429;
+    padding: 10px 12px 10px 10px; border-radius: 6px; margin-bottom: 12px;
+  }
+  .field-row.pinned label { font-size: 14px; color: #7a5100; font-weight: 600; }
+  .field-row.pinned textarea, .field-row.pinned input {
+    font-size: 14px; padding: 8px 10px; border-width: 2px;
+  }
+  .field-row textarea, .field-row input {
+    width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px;
+    font-family: inherit; font-size: 13px; resize: vertical;
+  }
+  .field-row textarea:focus, .field-row input:focus {
+    outline: none; border-color: #0969da; box-shadow: 0 0 0 3px rgba(9,105,218,0.15);
+  }
+  .field-row.modified textarea, .field-row.modified input {
+    background: #fff8c5; border-color: #d4a72c;
+  }
+  .field-row .original {
+    font-size: 11px; color: #8b949e; margin-top: 3px; padding-left: 4px;
+  }
+  .field-row .reset-btn {
+    background: transparent; border: none; color: #0969da; cursor: pointer;
+    font-size: 11px; padding: 0; margin-left: auto;
+  }
+  .field-row .pin-btn {
+    background: transparent; border: none; cursor: pointer;
+    color: #8b949e; font-size: 14px; padding: 0 4px;
+  }
+  .field-row .pin-btn:hover { color: #0969da; }
+  .field-row.pinned .pin-btn { color: #f0b429; }
+  .note-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e1e4e8; }
+  .note-row label { font-size: 12px; color: #57606a; display: block; margin-bottom: 4px; }
+  .note-row textarea {
+    width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px;
+    font-family: inherit; font-size: 13px; resize: vertical;
+  }
+
+  .toast {
+    position: fixed; top: 70px; right: 20px; background: #1f2328; color: #fff;
+    padding: 10px 16px; border-radius: 6px; z-index: 200; font-size: 13px;
+    animation: slideIn 0.2s ease;
+  }
+  .toast.error { background: #cf222e; }
+  .toast.success { background: #1a7f37; }
+  @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+  kbd {
+    background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 3px;
+    padding: 1px 5px; font-family: monospace; font-size: 11px;
+  }
+
+  /* 进度条 */
+  .progress-bar {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    padding: 3px 8px; background: #f6f8fa; border-radius: 12px;
+  }
+  .progress-bar .track {
+    width: 120px; height: 6px; background: #e1e4e8; border-radius: 3px; overflow: hidden;
+  }
+  .progress-bar .fill {
+    height: 100%; background: linear-gradient(90deg, #1a7f37 0%, #2ea043 100%);
+    transition: width 0.3s ease;
+  }
+  .progress-bar .pct { font-weight: 600; color: #1a7f37; min-width: 40px; text-align: right; }
+
+  /* 恢复上次位置的横幅 */
+  .resume-banner {
+    background: linear-gradient(90deg, #ddf4ff 0%, #f0f7ff 100%);
+    border: 1px solid #b6e3ff; border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .resume-banner .icon { font-size: 22px; }
+  .resume-banner .text { flex: 1; min-width: 200px; }
+  .resume-banner .text b { color: #0969da; }
+  .resume-banner .close-x {
+    background: transparent; border: none; cursor: pointer;
+    color: #57606a; font-size: 18px; padding: 0 6px;
+  }
+
+  /* 分页 */
+  .pagination {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    background: #f6f8fa; border-top: 1px solid #e1e4e8; flex-wrap: wrap;
+  }
+  .pagination .info { color: #57606a; font-size: 12px; }
+  .pagination .page-input {
+    width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px;
+    text-align: center; font-size: 12px;
+  }
+  .pagination select {
+    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px; background: #fff;
+  }
+
+  /* 高亮上次核验位置的行 */
+  tr.last-position td.col-idx {
+    background: #ddf4ff; font-weight: 700; color: #0969da;
+    box-shadow: inset 3px 0 0 #0969da;
+  }
+  tr.last-position td.col-idx::before { content: "📍 "; }
+
+  /* 自动保存指示 */
+  .save-indicator {
+    font-size: 11px; color: #57606a; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .save-indicator.saving { color: #9a6700; }
+  .save-indicator.saved { color: #1a7f37; }
+  .save-indicator .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>大模型评测样本核验</h1>
+  <div class="toolbar">
+    <label class="file-label">
+      导入样本CSV
+      <input type="file" class="file-input" id="fileMain" accept=".csv">
+    </label>
+    <label class="file-label" title="追加导入另一批样本（可与主样本字段结构不同），合并到同一张表格">
+      导入自定义样本CSV
+      <input type="file" class="file-input" id="fileRef" accept=".csv">
+    </label>
+    <label class="file-label" title="字段字典（field_id → field_name_cn）">
+      导入字段字典
+      <input type="file" class="file-input" id="fileDict" accept=".csv">
+    </label>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="toolbar" id="exportBar" style="display:none">
+    <span class="save-indicator" id="saveIndicator" title="数据自动保存到浏览器本地数据库（IndexedDB），关闭页面/浏览器后再打开可继续"><span class="dot"></span><span id="saveText">未保存</span></span>
+    <button class="btn" id="btnJumpLast" title="跳到上次核验的位置">📍 上次位置</button>
+    <button class="btn" id="btnSave" title="立即保存进度到浏览器">保存进度</button>
+    <button class="btn primary" id="btnExportOrig">导出(原格式)</button>
+    <button class="btn primary" id="btnExportFlat">导出(平铺)</button>
+    <button class="btn danger" id="btnClear" title="清空所有数据和进度">清空</button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="empty" id="empty">
+    <h2>使用说明</h2>
+    <p>
+      1. 点击 <b>导入样本CSV</b>：文件需包含 <code>img_url</code> 与 <code>data</code> 列，或 <code>img_url</code> + 已展开的字段列。<b>支持 1 万+ 条样本</b>。<br>
+      2. （可选）点击 <b>导入字段字典</b>：CSV 包含 <code>field_id, field_name_cn</code>，用于将 field_id 翻译成中文字段名。<br>
+      3. （可选）点击 <b>导入自定义样本CSV</b>：追加另一批样本（可与主样本字段结构不同），合并到同一表格；每行会标注来源。<br>
+      4. 在表格视图中通过筛选、图片大小控制等浏览样本；点击图片可打开详情弹窗核验/编辑。<br>
+      5. <b>随时中断都不会丢失进度</b>：每次操作都自动保存到浏览器本地数据库（IndexedDB），下次打开可通过"📍 上次位置"一键跳回。<br>
+      6. 完成后点击 <b>导出</b>，可获得包含全部操作结果的 CSV 文件。
+    </p>
+    <p style="color:#8b949e; font-size:12px; margin-top:20px">
+      详情弹窗内快捷键：<kbd>←</kbd>/<kbd>→</kbd> 上下条 &nbsp; <kbd>1</kbd> 已核验 &nbsp; <kbd>2</kbd> 有问题 &nbsp; <kbd>3</kbd> 跳过 &nbsp; <kbd>Esc</kbd> 关闭
+    </p>
+  </div>
+  <div id="content" style="display:none"></div>
+</main>
+
+<div id="modalHost"></div>
+
+<script>
+// ============= IndexedDB 存储 =============
+// localStorage 有 ~5MB 上限，导入 1 万行数据会超限。改用 IndexedDB 存储大数据。
+const DB_NAME = 'llm_review_db';
+const DB_VERSION = 1;
+const STORE_STATE = 'state';   // key: 'main' → 完整 state（分段存储 rows）
+const STORE_ROWS  = 'rows';    // key: 索引号 → row 对象（暂未使用，预留分片存储）
+const LEGACY_LOCALSTORAGE_KEY = 'llm_review_state_v2';
+
+let dbPromise = null;
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_STATE)) db.createObjectStore(STORE_STATE);
+      if (!db.objectStoreNames.contains(STORE_ROWS)) db.createObjectStore(STORE_ROWS);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+async function idbPut(store, key, val) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(val, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbGet(store, key) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbClear(store) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ============= 全局状态 =============
+let state = {
+  rows: [],
+  fieldMeta: [],
+  fieldDict: {},
+  refData: {},
+  refFieldMeta: [],
+  currentIdx: 0,
+  lastPosition: 0,       // 最后核验/编辑的行号，用于恢复
+  showResumeBanner: false, // 是否显示"跳回上次位置"横幅
+  filter: {
+    status: '',
+    source: '',
+    text: '',
+    fieldFilters: [],
+  },
+  originalHeader: [],
+  mode: 'json',
+  pinnedFields: [],
+  imgSize: 160,
+  modalOpen: false,
+  page: 1,
+  pageSize: 100,
+  lastSavedAt: 0,
+};
+
+// ============= CSV 解析 =============
+function decodeBuffer(buffer) {
+  const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+  if (!utf8.includes('�')) return utf8;
+  try { return new TextDecoder('gbk', { fatal: false }).decode(buffer); }
+  catch (e) { return utf8; }
+}
+function parseCSV(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const rows = [];
+  let cur = [], field = '', inQuotes = false, i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i+1] === '"') { field += '"'; i += 2; continue; }
+        inQuotes = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if (c === '"') { inQuotes = true; i++; continue; }
+    if (c === ',') { cur.push(field); field = ''; i++; continue; }
+    if (c === '\r') { i++; continue; }
+    if (c === '\n') { cur.push(field); rows.push(cur); cur = []; field = ''; i++; continue; }
+    field += c; i++;
+  }
+  if (field !== '' || cur.length) { cur.push(field); rows.push(cur); }
+  return rows.filter(r => r.length && !(r.length === 1 && r[0] === ''));
+}
+function csvEscape(v) {
+  if (v == null) return '';
+  const s = String(v);
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function toCSV(header, rows) {
+  const lines = [header.map(csvEscape).join(',')];
+  for (const r of rows) lines.push(header.map(h => csvEscape(r[h])).join(','));
+  return '﻿' + lines.join('\n');
+}
+
+function readFileAsBuffer(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+function parseSampleCSV(text) {
+  const rows = parseCSV(text);
+  if (!rows.length) throw new Error('CSV 为空');
+  const header = rows[0].map(h => h.trim());
+  const urlIdx = header.findIndex(h => /^(img_?url|url)$/i.test(h));
+  if (urlIdx === -1) throw new Error('未找到 img_url / url 列');
+  const dataIdx = header.findIndex(h => h.toLowerCase() === 'data');
+  const longFidIdx = header.findIndex(h => h.toLowerCase() === 'field_id');
+  const longValIdx = header.findIndex(h => h.toLowerCase() === 'value');
+
+  const outRows = [];
+  const fieldOrder = [];
+  const seen = new Set();
+  const addField = (fid) => {
+    const key = String(fid);
+    if (key !== '' && !seen.has(key)) { seen.add(key); fieldOrder.push(fid); }
+  };
+
+  let mode = 'flat';
+
+  if (dataIdx !== -1) {
+    mode = 'json';
+    for (let i = 1; i < rows.length; i++) {
+      const url = rows[i][urlIdx] || '';
+      if (!url) continue;
+      const raw = rows[i][dataIdx] || '';
+      let items = [];
+      try {
+        const obj = JSON.parse(raw);
+        items = Array.isArray(obj.items) ? obj.items : (Array.isArray(obj) ? obj : []);
+      } catch (e) { items = []; }
+      const fieldsMap = {};
+      items.forEach(it => {
+        const fid = it.field_id ?? it.fieldId ?? '';
+        addField(fid);
+        fieldsMap[String(fid)] = it.value ?? '';
+      });
+      const other = {};
+      header.forEach((h, idx) => {
+        if (idx !== urlIdx && idx !== dataIdx) other[h] = rows[i][idx] || '';
+      });
+      outRows.push({ img_url: url, fieldsMap, other, rawFieldIds: items.map(it => it.field_id ?? it.fieldId ?? '') });
+    }
+  } else if (longFidIdx !== -1 && longValIdx !== -1) {
+    mode = 'long';
+    const byUrl = new Map();
+    for (let i = 1; i < rows.length; i++) {
+      const url = rows[i][urlIdx] || '';
+      const fid = rows[i][longFidIdx] || '';
+      const val = rows[i][longValIdx] || '';
+      if (!url) continue;
+      if (!byUrl.has(url)) byUrl.set(url, { img_url: url, fieldsMap: {}, other: {}, rawFieldIds: [] });
+      const rec = byUrl.get(url);
+      addField(fid);
+      rec.fieldsMap[String(fid)] = val;
+      rec.rawFieldIds.push(fid);
+    }
+    outRows.push(...byUrl.values());
+  } else {
+    mode = 'flat';
+    const fieldCols = header.map((h, idx) => ({ name: h, idx })).filter(x => x.idx !== urlIdx);
+    fieldCols.forEach(fc => addField(fc.name));
+    for (let i = 1; i < rows.length; i++) {
+      const url = rows[i][urlIdx] || '';
+      if (!url) continue;
+      const fieldsMap = {};
+      fieldCols.forEach(fc => { fieldsMap[String(fc.name)] = rows[i][fc.idx] || ''; });
+      outRows.push({ img_url: url, fieldsMap, other: {}, rawFieldIds: fieldCols.map(fc => fc.name) });
+    }
+  }
+  return { rows: outRows, fieldOrder, mode, header };
+}
+
+// ============= 主样本导入 =============
+async function importMainCSV(file) {
+  try {
+    toast('正在导入...', '');
+    const buf = await readFileAsBuffer(file);
+    const text = decodeBuffer(buf);
+    const parsed = parseSampleCSV(text);
+    state.originalHeader = parsed.header.slice();
+    state.mode = parsed.mode === 'long' ? 'flat' : parsed.mode;
+
+    state.rows = parsed.rows.map(pr => {
+      const fields = parsed.fieldOrder.map(fid => ({
+        field_id: fid,
+        field_name: state.fieldDict[fid] || (typeof fid === 'string' ? fid : String(fid)),
+        value: pr.fieldsMap[String(fid)] ?? '',
+        original: pr.fieldsMap[String(fid)] ?? '',
+      }));
+      return { img_url: pr.img_url, fields, status: 'todo', note: '', other: pr.other, source: 'main' };
+    });
+    state.fieldMeta = parsed.fieldOrder.map(fid => ({
+      field_id: fid,
+      field_name: state.fieldDict[fid] || (typeof fid === 'string' ? fid : String(fid)),
+    }));
+    state.currentIdx = 0;
+    state.lastPosition = 0;
+    state.showResumeBanner = false;
+    state.page = 1;
+    state.filter.fieldFilters = [];
+    await saveState();
+    renderAll();
+    toast('已导入 ' + state.rows.length + ' 条样本', 'success');
+  } catch (e) {
+    console.error(e);
+    toast('导入失败：' + e.message, 'error');
+  }
+}
+
+async function importRefCSV(file) {
+  try {
+    const buf = await readFileAsBuffer(file);
+    const text = decodeBuffer(buf);
+    const parsed = parseSampleCSV(text);
+
+    const existingKeys = new Set(state.fieldMeta.map(m => String(m.field_id)));
+    parsed.fieldOrder.forEach(fid => {
+      if (!existingKeys.has(String(fid))) {
+        state.fieldMeta.push({
+          field_id: fid,
+          field_name: state.fieldDict[fid] || (typeof fid === 'string' ? fid : String(fid)),
+        });
+        existingKeys.add(String(fid));
+      }
+    });
+
+    const newRows = parsed.rows.map(pr => {
+      const fields = state.fieldMeta.map(m => ({
+        field_id: m.field_id,
+        field_name: m.field_name,
+        value: pr.fieldsMap[String(m.field_id)] ?? '',
+        original: pr.fieldsMap[String(m.field_id)] ?? '',
+      }));
+      return { img_url: pr.img_url, fields, status: 'todo', note: '', other: pr.other, source: 'custom' };
+    });
+
+    state.rows.forEach(r => {
+      const have = new Set(r.fields.map(f => String(f.field_id)));
+      state.fieldMeta.forEach(m => {
+        if (!have.has(String(m.field_id))) {
+          r.fields.push({ field_id: m.field_id, field_name: m.field_name, value: '', original: '' });
+        }
+      });
+      if (!r.source) r.source = 'main';
+    });
+
+    state.rows.push(...newRows);
+    await saveState();
+    renderAll();
+    toast('自定义样本已加载 (' + newRows.length + ' 条，' + parsed.fieldOrder.length + ' 字段)', 'success');
+  } catch (e) {
+    toast('自定义样本 CSV 导入失败：' + e.message, 'error');
+  }
+}
+
+async function importDictCSV(file) {
+  try {
+    const buf = await readFileAsBuffer(file);
+    const text = decodeBuffer(buf);
+    const rows = parseCSV(text);
+    if (!rows.length) { toast('字典 CSV 为空', 'error'); return; }
+    const header = rows[0].map(h => h.trim().toLowerCase());
+    const fidIdx = header.indexOf('field_id');
+    const nameIdx = header.findIndex(h => h === 'field_name_cn' || h === 'field_name' || h === 'name');
+    if (fidIdx === -1 || nameIdx === -1) { toast('字典需要 field_id 与 field_name_cn 列', 'error'); return; }
+    const dict = {};
+    for (let i = 1; i < rows.length; i++) {
+      const fid = rows[i][fidIdx];
+      const name = rows[i][nameIdx];
+      if (fid) dict[fid] = name || '';
+      if (fid && !isNaN(Number(fid))) dict[Number(fid)] = name || '';
+    }
+    state.fieldDict = dict;
+    state.rows.forEach(r => r.fields.forEach(f => {
+      if (!f.field_name || f.field_name === String(f.field_id)) f.field_name = dict[f.field_id] || f.field_name;
+    }));
+    state.fieldMeta.forEach(m => {
+      m.field_name = dict[m.field_id] || m.field_name || String(m.field_id);
+    });
+    state.refFieldMeta.forEach(m => {
+      m.field_name = dict[m.field_id] || m.field_name || String(m.field_id);
+    });
+    await saveState();
+    renderAll();
+    toast('字段字典已加载 (' + Object.keys(dict).length + ' 项)', 'success');
+  } catch (e) {
+    toast('字典导入失败：' + e.message, 'error');
+  }
+}
+
+// ============= 持久化（IndexedDB + 防抖）=============
+let saveTimer = null;
+let saveScheduled = false;
+function setSaveIndicator(state_, timeStr) {
+  const el = document.getElementById('saveIndicator');
+  const txt = document.getElementById('saveText');
+  if (!el || !txt) return;
+  el.className = 'save-indicator ' + state_;
+  if (state_ === 'saving') txt.textContent = '保存中…';
+  else if (state_ === 'saved') txt.textContent = timeStr ? ('已保存 ' + timeStr) : '已保存';
+  else txt.textContent = '未保存';
+}
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveScheduled = true;
+  setSaveIndicator('saving');
+  saveTimer = setTimeout(() => { saveState(); }, 600);
+}
+async function saveState() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  saveScheduled = false;
+  try {
+    setSaveIndicator('saving');
+    const { modalOpen, ...persist } = state;
+    await idbPut(STORE_STATE, 'main', persist);
+    state.lastSavedAt = Date.now();
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    setSaveIndicator('saved', pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()));
+  } catch (e) {
+    console.warn('IndexedDB 保存失败', e);
+    // 回退到 localStorage（可能因为容量而失败）
+    try {
+      const { modalOpen, rows, ...small } = state;
+      localStorage.setItem(LEGACY_LOCALSTORAGE_KEY + '_meta', JSON.stringify(small));
+      setSaveIndicator('saved');
+      toast('数据量较大，仅保存了核验状态；请及时导出以免丢失编辑', 'error');
+    } catch (e2) {
+      setSaveIndicator('');
+      toast('保存失败：' + e.message, 'error');
+    }
+  }
+}
+async function loadState() {
+  try {
+    const persist = await idbGet(STORE_STATE, 'main');
+    if (persist && typeof persist === 'object') {
+      Object.assign(state, persist);
+      state.modalOpen = false;
+      if (!state.filter) state.filter = { status:'', source:'', text:'', fieldFilters:[] };
+      if (!state.filter.fieldFilters) state.filter.fieldFilters = [];
+      if (typeof state.imgSize !== 'number') state.imgSize = 160;
+      if (typeof state.page !== 'number' || state.page < 1) state.page = 1;
+      if (typeof state.pageSize !== 'number') state.pageSize = 100;
+      if (typeof state.lastPosition !== 'number') state.lastPosition = 0;
+      // 若有数据且上次核验位置 > 0，则显示恢复横幅
+      if (state.rows && state.rows.length > 0 && state.lastPosition > 0) {
+        state.showResumeBanner = true;
+      }
+      return;
+    }
+  } catch (e) { console.warn('IndexedDB 加载失败', e); }
+
+  // 尝试从旧版 localStorage 迁移
+  try {
+    const s = localStorage.getItem(LEGACY_LOCALSTORAGE_KEY);
+    if (s) {
+      const parsed = JSON.parse(s);
+      Object.assign(state, parsed);
+      state.modalOpen = false;
+      if (!state.filter.fieldFilters) state.filter.fieldFilters = [];
+      if (typeof state.imgSize !== 'number') state.imgSize = 160;
+      state.page = 1;
+      state.pageSize = 100;
+      state.lastPosition = state.currentIdx || 0;
+      if (state.rows && state.rows.length > 0 && state.lastPosition > 0) {
+        state.showResumeBanner = true;
+      }
+      // 迁移到 IndexedDB 并清理旧数据
+      await saveState();
+      try { localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+// ============= 筛选逻辑 =============
+function matchFieldFilter(row, filter) {
+  const f = row.fields.find(x => String(x.field_id) === String(filter.field_id));
+  const v = f ? String(f.value ?? '') : '';
+  switch (filter.op) {
+    case 'contains': return v.includes(String(filter.value ?? ''));
+    case 'equals':   return v === String(filter.value ?? '');
+    case 'gte': {
+      const n = parseFloat(v); const t = parseFloat(filter.value);
+      return !isNaN(n) && !isNaN(t) && n >= t;
+    }
+    case 'lte': {
+      const n = parseFloat(v); const t = parseFloat(filter.value);
+      return !isNaN(n) && !isNaN(t) && n <= t;
+    }
+    case 'has':   return v.trim() !== '';
+    case 'empty': return v.trim() === '';
+    default: return true;
+  }
+}
+// 缓存筛选结果以提升 1 万行时的性能
+let _filteredCache = null;
+let _filteredCacheKey = null;
+function filterCacheKey() {
+  return JSON.stringify({
+    n: state.rows.length,
+    f: state.filter,
+    v: state.rows.length && state.rows[0]._v || 0, // 结构变化时可以增
+  });
+}
+function invalidateFilterCache() { _filteredCache = null; _filteredCacheKey = null; }
+function filteredRows() {
+  const key = filterCacheKey();
+  if (_filteredCache && _filteredCacheKey === key) return _filteredCache;
+  const arr = [];
+  const hasText = !!state.filter.text;
+  const textLower = hasText ? state.filter.text.toLowerCase() : '';
+  const ffs = state.filter.fieldFilters;
+  for (let i = 0; i < state.rows.length; i++) {
+    const r = state.rows[i];
+    if (state.filter.status && r.status !== state.filter.status) continue;
+    if (state.filter.source && (r.source || 'main') !== state.filter.source) continue;
+    if (hasText) {
+      const hay = (r.img_url + ' ' + r.fields.map(f => f.value).join(' ') + ' ' + (r.note || '')).toLowerCase();
+      if (!hay.includes(textLower)) continue;
+    }
+    let ok = true;
+    for (const ff of ffs) { if (!matchFieldFilter(r, ff)) { ok = false; break; } }
+    if (!ok) continue;
+    arr.push({ r, i });
+  }
+  _filteredCache = arr;
+  _filteredCacheKey = key;
+  return arr;
+}
+
+// ============= 渲染 =============
+function renderAll() {
+  const empty = document.getElementById('empty');
+  const content = document.getElementById('content');
+  const exportBar = document.getElementById('exportBar');
+  if (!state.rows.length) {
+    empty.style.display = 'block';
+    content.style.display = 'none';
+    exportBar.style.display = 'none';
+    document.getElementById('stats').innerHTML = '';
+    renderModal();
+    return;
+  }
+  empty.style.display = 'none';
+  content.style.display = 'block';
+  exportBar.style.display = 'flex';
+  renderStats();
+  renderTable();
+  renderModal();
+}
+
+function renderStats() {
+  const total = state.rows.length;
+  let done = 0, issue = 0, todo = 0, skip = 0;
+  for (const r of state.rows) {
+    if (r.status === 'done') done++;
+    else if (r.status === 'issue') issue++;
+    else if (r.status === 'skip') skip++;
+    else todo++;
+  }
+  const processed = done + issue + skip;
+  const pct = total ? Math.floor(processed / total * 100) : 0;
+  document.getElementById('stats').innerHTML =
+    '<div class="progress-bar" title="核验进度（已核验+有问题+跳过）/ 总数">'
+    + '<span>进度</span>'
+    + '<span class="track"><span class="fill" style="width:' + pct + '%"></span></span>'
+    + '<span class="pct">' + pct + '%</span>'
+    + '</div>'
+    + '<span>总计 <b>' + total + '</b></span>'
+    + '<span class="todo">待核 <b>' + todo + '</b></span>'
+    + '<span class="done">已核验 <b>' + done + '</b></span>'
+    + '<span class="issue">有问题 <b>' + issue + '</b></span>'
+    + '<span>跳过 <b>' + skip + '</b></span>';
+}
+
+function opLabel(op) {
+  return { contains:'包含', equals:'等于', gte:'≥', lte:'≤', has:'有值', empty:'无值' }[op] || op;
+}
+
+function renderResumeBanner() {
+  if (!state.showResumeBanner || !state.rows.length || state.lastPosition <= 0) return '';
+  const pos = state.lastPosition + 1;
+  const row = state.rows[state.lastPosition];
+  const preview = row ? escapeHtml((row.img_url || '').split('/').pop().slice(0, 60)) : '';
+  return '<div class="resume-banner">'
+    + '<span class="icon">📍</span>'
+    + '<div class="text">检测到未完成的核验进度：上次核验到 <b>第 ' + pos + ' 条</b>' + (preview ? '（' + preview + '）' : '') + '。<br><span style="color:#57606a; font-size:12px">点击右侧按钮跳转，或从头开始浏览。所有编辑均已保存。</span></div>'
+    + '<button class="btn primary" onclick="jumpToLastPosition()">跳到上次位置</button>'
+    + '<button class="close-x" onclick="dismissResumeBanner()" title="关闭">×</button>'
+    + '</div>';
+}
+
+function renderPinToolbar() {
+  const meta = state.fieldMeta;
+  if (!meta.length) return '';
+  const pinnedMeta = state.pinnedFields
+    .map(fid => meta.find(m => String(m.field_id) === String(fid)))
+    .filter(Boolean);
+  const available = meta.filter(m => !isPinned(m.field_id));
+  const chips = pinnedMeta.length
+    ? pinnedMeta.map(m => '<span class="pin-chip" onclick="unpinField(\'' + escapeAttr(String(m.field_id)) + '\')" title="点击取消置顶">📌 ' + escapeHtml(m.field_name || String(m.field_id)) + ' <span class="x">×</span></span>').join('')
+    : '<span style="color:#8b949e">未选择重点字段</span>';
+  const options = available.map(m => '<option value="' + escapeAttr(String(m.field_id)) + '">' + escapeHtml(m.field_name || String(m.field_id)) + '</option>').join('');
+  return '<div class="pin-toolbar">'
+    + '<span class="pin-label">🎯 重点字段：</span>'
+    + chips
+    + (available.length ? ('<select onchange="if(this.value){pinField(this.value);this.value=\'\'}"><option value="">+ 添加重点字段</option>' + options + '</select>') : '')
+    + (pinnedMeta.length ? '<button class="btn sm" onclick="clearPinned()">清空</button>' : '')
+    + '</div>';
+}
+
+function renderFilterChips() {
+  const chips = state.filter.fieldFilters.map((ff, i) => {
+    const meta = state.fieldMeta.find(m => String(m.field_id) === String(ff.field_id));
+    const name = meta ? (meta.field_name || String(meta.field_id)) : String(ff.field_id);
+    const needsVal = !['has','empty'].includes(ff.op);
+    return '<span class="filter-chip">'
+      + '<span class="fname">' + escapeHtml(name) + '</span>'
+      + '<span class="fop">' + opLabel(ff.op) + '</span>'
+      + (needsVal ? ('<span class="fval">' + escapeHtml(String(ff.value ?? '')) + '</span>') : '')
+      + '<span class="x" onclick="removeFieldFilter(' + i + ')" title="移除">×</span>'
+      + '</span>';
+  }).join('');
+
+  const meta = state.fieldMeta;
+  const fieldOptions = meta.map(m => '<option value="' + escapeAttr(String(m.field_id)) + '">' + escapeHtml(m.field_name || String(m.field_id)) + '</option>').join('');
+
+  return '<div class="filter-chips" id="filterChips">'
+    + chips
+    + '<div class="add-filter-row">'
+    + '<span style="color:#57606a">＋ 字段筛选：</span>'
+    + '<select id="ffField"><option value="">选择字段…</option>' + fieldOptions + '</select>'
+    + '<select id="ffOp"><option value="contains">包含</option><option value="equals">等于</option><option value="gte">≥ (数值)</option><option value="lte">≤ (数值)</option><option value="has">有值</option><option value="empty">无值</option></select>'
+    + '<input type="text" id="ffVal" placeholder="值" style="width:120px">'
+    + '<button class="btn sm primary" onclick="addFieldFilter()">添加</button>'
+    + (state.filter.fieldFilters.length ? '<button class="btn sm" onclick="clearFieldFilters()">全部清除</button>' : '')
+    + '</div>'
+    + '</div>';
+}
+
+function renderPagination(filteredLen) {
+  const total = filteredLen;
+  const pageSize = state.pageSize;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (state.page > totalPages) state.page = totalPages;
+  if (state.page < 1) state.page = 1;
+  const start = total === 0 ? 0 : (state.page - 1) * pageSize + 1;
+  const end = Math.min(state.page * pageSize, total);
+  return '<div class="pagination">'
+    + '<span class="info">显示 ' + start + '–' + end + ' / ' + total + '（共 ' + totalPages + ' 页）</span>'
+    + '<button class="btn sm" onclick="gotoPage(1)" ' + (state.page===1?'disabled':'') + '>«</button>'
+    + '<button class="btn sm" onclick="gotoPage(' + (state.page-1) + ')" ' + (state.page===1?'disabled':'') + '>‹ 上一页</button>'
+    + '<span>第 <input type="number" class="page-input" min="1" max="' + totalPages + '" value="' + state.page + '" onchange="gotoPage(this.value)"> / ' + totalPages + ' 页</span>'
+    + '<button class="btn sm" onclick="gotoPage(' + (state.page+1) + ')" ' + (state.page===totalPages?'disabled':'') + '>下一页 ›</button>'
+    + '<button class="btn sm" onclick="gotoPage(' + totalPages + ')" ' + (state.page===totalPages?'disabled':'') + '>»</button>'
+    + '<span style="margin-left:12px">每页 '
+    + '<select onchange="setPageSize(this.value)">'
+    + [50, 100, 200, 500].map(n => '<option value="' + n + '" ' + (pageSize===n?'selected':'') + '>' + n + '</option>').join('')
+    + '</select> 条</span>'
+    + '<button class="btn sm" style="margin-left:auto" onclick="jumpToLastPosition()" title="跳到上次核验位置所在页">📍 跳到上次位置</button>'
+    + '</div>';
+}
+
+function renderTable() {
+  const meta = state.fieldMeta;
+  const pinnedMeta = state.pinnedFields
+    .map(fid => meta.find(m => String(m.field_id) === String(fid)))
+    .filter(Boolean);
+  const restMeta = meta.filter(m => !isPinned(m.field_id));
+  const sortedMeta = [...pinnedMeta, ...restMeta];
+  const filtered = filteredRows();
+  const imgSize = state.imgSize;
+
+  // 分页切片
+  const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+  if (state.page > totalPages) state.page = totalPages;
+  const pageStart = (state.page - 1) * state.pageSize;
+  const pageEnd = Math.min(pageStart + state.pageSize, filtered.length);
+  const pageRows = filtered.slice(pageStart, pageEnd);
+
+  const html =
+    renderResumeBanner() +
+    renderPinToolbar() +
+    '<div class="table-view">' +
+      '<div class="toolbar-panel">' +
+        '<label>状态：<select onchange="setFilter(\'status\', this.value)">' +
+          '<option value="">全部</option>' +
+          '<option value="todo" ' + (state.filter.status==='todo'?'selected':'') + '>待核验</option>' +
+          '<option value="done" ' + (state.filter.status==='done'?'selected':'') + '>已核验</option>' +
+          '<option value="issue" ' + (state.filter.status==='issue'?'selected':'') + '>有问题</option>' +
+          '<option value="skip" ' + (state.filter.status==='skip'?'selected':'') + '>跳过</option>' +
+        '</select></label>' +
+        '<label>来源：<select onchange="setFilter(\'source\', this.value)">' +
+          '<option value="">全部</option>' +
+          '<option value="main" ' + (state.filter.source==='main'?'selected':'') + '>主样本</option>' +
+          '<option value="custom" ' + (state.filter.source==='custom'?'selected':'') + '>自定义样本</option>' +
+        '</select></label>' +
+        '<input type="text" placeholder="搜索 URL/字段内容/备注" value="' + escapeAttr(state.filter.text) + '" oninput="setFilterDebounced(\'text\', this.value)" style="width:260px">' +
+        '<span class="sep"></span>' +
+        '<label>图片尺寸：<input type="range" min="60" max="400" step="10" value="' + imgSize + '" oninput="setImgSize(this.value)"><span id="imgSizeVal" style="width:40px; display:inline-block">' + imgSize + 'px</span></label>' +
+        '<span style="margin-left:auto; color:#57606a">显示 ' + filtered.length + ' / ' + state.rows.length + '</span>' +
+      '</div>' +
+      renderFilterChips() +
+      '<div class="table-scroll" id="tableScroll">' +
+        '<table><thead><tr>' +
+          '<th class="col-idx">#</th>' +
+          '<th class="col-img" style="min-width:' + (imgSize+20) + 'px; width:' + (imgSize+20) + 'px">图片</th>' +
+          '<th style="min-width:70px; width:70px">来源</th>' +
+          '<th class="col-status">状态</th>' +
+          sortedMeta.map(m => {
+            const p = isPinned(m.field_id);
+            return '<th class="' + (p?'col-pinned':'') + '" title="' + escapeAttr('field_id: '+m.field_id) + '">' + (p?'📌 ':'') + escapeHtml(m.field_name || String(m.field_id)) + '</th>';
+          }).join('') +
+          '<th>备注</th>' +
+        '</tr></thead><tbody>' +
+          pageRows.map(({r, i}) => renderTableRow(r, i, sortedMeta, imgSize)).join('') +
+        '</tbody></table>' +
+      '</div>' +
+      renderPagination(filtered.length) +
+    '</div>';
+  document.getElementById('content').innerHTML = html;
+
+  // 滚动到"上次位置"行（若可见）
+  scrollToLastPositionIfVisible();
+}
+
+function scrollToLastPositionIfVisible() {
+  if (state.lastPosition <= 0) return;
+  const tr = document.querySelector('tr[data-idx="' + state.lastPosition + '"]');
+  if (tr) {
+    setTimeout(() => {
+      tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  }
+}
+
+function renderTableRow(r, i, meta, imgSize) {
+  const src = r.source || 'main';
+  const srcLabel = src === 'custom'
+    ? '<span style="display:inline-block; padding:2px 6px; background:#ddf4ff; color:#0969da; border-radius:10px; font-size:11px">自定义</span>'
+    : '<span style="display:inline-block; padding:2px 6px; background:#f6f8fa; color:#57606a; border-radius:10px; font-size:11px">主样本</span>';
+  const isLast = i === state.lastPosition && state.lastPosition > 0;
+  return '<tr class="status-' + r.status + (isLast?' last-position':'') + '" data-idx="' + i + '">'
+    + '<td class="col-idx">' + (i+1) + '</td>'
+    + '<td class="col-img"><img src="' + escapeAttr(r.img_url) + '" style="width:' + imgSize + 'px; height:' + imgSize + 'px" onclick="openDetail(' + i + ')" onerror="this.style.display=\'none\'" title="点击查看详情" loading="lazy"></td>'
+    + '<td style="text-align:center">' + srcLabel + '</td>'
+    + '<td class="col-status"><select onchange="setStatusForIdx(' + i + ', this.value)" style="width:100%; border:none; background:transparent;">'
+    + '<option value="todo" ' + (r.status==='todo'?'selected':'') + '>待核验</option>'
+    + '<option value="done" ' + (r.status==='done'?'selected':'') + '>✓ 已核验</option>'
+    + '<option value="issue" ' + (r.status==='issue'?'selected':'') + '>⚠ 有问题</option>'
+    + '<option value="skip" ' + (r.status==='skip'?'selected':'') + '>跳过</option>'
+    + '</select></td>'
+    + meta.map(m => {
+        const f = r.fields.find(x => String(x.field_id) === String(m.field_id));
+        const p = isPinned(m.field_id);
+        if (!f) return '<td class="' + (p?'col-pinned':'') + '"></td>';
+        const modified = f.value !== f.original;
+        return '<td class="editable ' + (modified?'modified':'') + ' ' + (p?'col-pinned':'') + '" contenteditable="true" '
+          + 'onblur="updateFieldForIdx(' + i + ', \'' + escapeAttr(String(m.field_id)) + '\', this.innerText)" '
+          + 'title="' + (modified ? '原值: '+escapeAttr(f.original) : '') + '">' + escapeHtml(f.value) + '</td>';
+      }).join('')
+    + '<td class="editable" contenteditable="true" onblur="updateNoteForIdx(' + i + ', this.innerText)">' + escapeHtml(r.note || '') + '</td>'
+    + '</tr>';
+}
+
+// ============= 详情弹窗 =============
+function renderModal() {
+  const host = document.getElementById('modalHost');
+  if (!state.modalOpen || !state.rows.length) { host.innerHTML = ''; return; }
+  const idx = state.currentIdx;
+  const row = state.rows[idx];
+  if (!row) { host.innerHTML = ''; return; }
+  const total = state.rows.length;
+  const ref = state.refData[row.img_url] || null;
+
+  host.innerHTML = '<div class="modal-mask" onclick="if(event.target===this)closeDetail()">'
+    + '<div class="modal">'
+    + '<div class="modal-head">'
+    + '<div class="idx">'
+    + '<button class="btn sm" onclick="gotoIdx(' + (idx-1) + ')" ' + (idx===0?'disabled':'') + '>← 上一条</button>'
+    + '<input type="number" min="1" max="' + total + '" value="' + (idx+1) + '" onchange="gotoIdx(this.value-1)">'
+    + ' / ' + total
+    + '<button class="btn sm" onclick="gotoIdx(' + (idx+1) + ')" ' + (idx===total-1?'disabled':'') + '>下一条 →</button>'
+    + '<button class="btn sm" onclick="jumpToNextTodo()">跳到下一未核 →</button>'
+    + '</div>'
+    + '<button class="close" onclick="closeDetail()" title="关闭 (Esc)">×</button>'
+    + '</div>'
+    + '<div class="modal-body">'
+    + '<div class="img-panel">'
+    + '<div class="url"><a href="' + escapeAttr(row.img_url) + '" target="_blank">' + escapeHtml(row.img_url) + '</a></div>'
+    + '<img src="' + escapeAttr(row.img_url) + '" onerror="this.onerror=null;this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'" alt="图片">'
+    + '<div class="img-err" style="display:none">图片加载失败</div>'
+    + '</div>'
+    + '<div class="fields-panel">'
+    + '<div class="status-bar">'
+    + '<button data-status="todo" class="' + (row.status==='todo'?'active':'') + '" onclick="setStatus(\'todo\')">待核验</button>'
+    + '<button data-status="done" class="' + (row.status==='done'?'active':'') + '" onclick="setStatus(\'done\')">✓ 已核验</button>'
+    + '<button data-status="issue" class="' + (row.status==='issue'?'active':'') + '" onclick="setStatus(\'issue\')">⚠ 有问题</button>'
+    + '<button data-status="skip" class="' + (row.status==='skip'?'active':'') + '" onclick="setStatus(\'skip\')">— 跳过</button>'
+    + '</div>'
+    + '<div id="modalFields">' + renderFieldsSections(row, ref) + '</div>'
+    + '<div class="note-row"><label>核验备注</label>'
+    + '<textarea rows="2" onchange="updateNote(this.value)" placeholder="记录问题、修改原因等">' + escapeHtml(row.note || '') + '</textarea>'
+    + '</div>'
+    + '</div>'
+    + '</div>'
+    + '</div>'
+    + '</div>';
+}
+
+function isPinned(fieldId) {
+  return state.pinnedFields.some(fid => String(fid) === String(fieldId));
+}
+
+function renderFieldsSections(row, ref) {
+  const pinnedList = [];
+  const normalList = [];
+  row.fields.forEach((f, fi) => {
+    if (isPinned(f.field_id)) pinnedList.push({ f, fi });
+    else normalList.push({ f, fi });
+  });
+  pinnedList.sort((a, b) => {
+    const ai = state.pinnedFields.findIndex(x => String(x) === String(a.f.field_id));
+    const bi = state.pinnedFields.findIndex(x => String(x) === String(b.f.field_id));
+    return ai - bi;
+  });
+  let html = '';
+  if (pinnedList.length) {
+    html += '<div class="fields-section-title pinned">📌 重点核验字段</div>';
+    html += pinnedList.map(({f, fi}) => renderFieldRow(f, fi, ref, true)).join('');
+    if (normalList.length) {
+      html += '<div class="fields-section-divider"></div>';
+      html += '<div class="fields-section-title">其他字段</div>';
+    }
+  }
+  html += normalList.map(({f, fi}) => renderFieldRow(f, fi, ref, false)).join('');
+  return html;
+}
+
+function renderFieldRow(f, fi, ref, pinned) {
+  const mo
