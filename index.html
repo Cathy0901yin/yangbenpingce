@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>大模型评测样本核验工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -50,11 +51,8 @@
   }
   .empty h2 { font-weight: 500; color: #1f2328; }
   .empty p { line-height: 1.7; }
-  .empty code {
-    background: #f6f8fa; padding: 2px 6px; border-radius: 3px; font-size: 12px;
-  }
+  .empty code { background: #f6f8fa; padding: 2px 6px; border-radius: 3px; font-size: 12px; }
 
-  /* pin field manager */
   .pin-toolbar {
     display: flex; align-items: center; gap: 8px; padding: 8px 12px;
     background: #fff; border: 1px solid #e1e4e8; border-radius: 8px;
@@ -74,26 +72,15 @@
     background: #fff; font-size: 12px;
   }
 
-  /* table view */
   .table-view { background: #fff; border-radius: 8px; border: 1px solid #e1e4e8; overflow: hidden; }
   .table-scroll { overflow: auto; max-height: calc(100vh - 260px); }
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td {
-    border: 1px solid #eaecef; padding: 6px 8px; text-align: left; vertical-align: top;
-    min-width: 120px; max-width: 320px;
-  }
-  th {
-    background: #f6f8fa; font-weight: 600; position: sticky; top: 0; z-index: 2;
-    white-space: nowrap;
-  }
+  th, td { border: 1px solid #eaecef; padding: 6px 8px; text-align: left; vertical-align: top; min-width: 120px; max-width: 320px; }
+  th { background: #f6f8fa; font-weight: 600; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
   th.col-idx, td.col-idx { min-width: 50px; width: 50px; text-align: center; background: #f6f8fa; }
   th.col-img, td.col-img { text-align: center; }
   th.col-status, td.col-status { min-width: 100px; width: 100px; }
-  td.col-img img {
-    object-fit: cover; border-radius: 4px; cursor: pointer;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    transition: transform 0.15s;
-  }
+  td.col-img img { object-fit: cover; border-radius: 4px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.08); transition: transform 0.15s; }
   td.col-img img:hover { transform: scale(1.03); }
   td.editable { cursor: text; }
   td.editable:hover { background: #f6f8fa; }
@@ -103,15 +90,8 @@
   tr.status-issue td.col-status { background: #ffebe9; color: #cf222e; }
   tr.status-todo td.col-status { background: #fff8c5; color: #9a6700; }
   tr.status-skip td.col-status { background: #eaeef2; color: #57606a; }
-  th.col-pinned {
-    background: #fff8dc; color: #7a5100;
-    border-bottom: 2px solid #f0b429;
-  }
-  td.col-pinned {
-    background: #fffdf5;
-    border-left: 2px solid #f0b429;
-    font-weight: 500;
-  }
+  th.col-pinned { background: #fff8dc; color: #7a5100; border-bottom: 2px solid #f0b429; }
+  td.col-pinned { background: #fffdf5; border-left: 2px solid #f0b429; font-weight: 500; }
   td.col-pinned.modified { background: #fff3b0; }
   tr:hover td.col-pinned { background: #fff7d6; }
 
@@ -120,18 +100,12 @@
     display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   }
   .toolbar-panel input, .toolbar-panel select {
-    padding: 4px 8px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px;
-    background: #fff;
+    padding: 4px 8px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px; background: #fff;
   }
   .toolbar-panel label { color: #57606a; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
   .toolbar-panel .sep { width: 1px; height: 20px; background: #d0d7de; }
 
-  /* field filter chips */
-  .filter-chips {
-    display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px;
-    background: #fffbea; border-bottom: 1px solid #f0e0a3;
-  }
-  .filter-chips:empty { display: none; }
+  .filter-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px; background: #fffbea; border-bottom: 1px solid #f0e0a3; }
   .filter-chip {
     display: inline-flex; align-items: center; gap: 4px;
     padding: 4px 10px; background: #fff; border: 1px solid #d4a72c;
@@ -142,223 +116,116 @@
   .filter-chip .fname { font-weight: 600; }
   .filter-chip .fop { color: #57606a; }
   .filter-chip .fval { color: #0969da; }
-
   .add-filter-row {
     display: flex; gap: 6px; align-items: center;
     padding: 6px 10px; background: #fff; border: 1px dashed #d0d7de; border-radius: 14px;
   }
   .add-filter-row select, .add-filter-row input {
-    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px;
-    background: #fff;
+    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px; background: #fff;
   }
 
-  /* modal */
-  .modal-mask {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100;
-    display: flex; align-items: center; justify-content: center;
-    animation: fadeIn 0.15s ease;
-  }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100; display: flex; align-items: center; justify-content: center; animation: fadeIn 0.15s ease; }
   @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
-  .modal {
-    background: #fff; border-radius: 10px; max-width: 92vw; max-height: 92vh;
-    width: 1200px; overflow: hidden; display: flex; flex-direction: column;
-    box-shadow: 0 12px 40px rgba(0,0,0,0.25);
-  }
-  .modal-head {
-    padding: 12px 16px; border-bottom: 1px solid #e1e4e8;
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  }
+  .modal { background: #fff; border-radius: 10px; max-width: 92vw; max-height: 92vh; width: 1200px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
+  .modal-head { padding: 12px 16px; border-bottom: 1px solid #e1e4e8; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .modal-head .idx { font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; }
-  .modal-head .idx input {
-    width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; text-align: center;
-  }
-  .modal-head .close {
-    margin-left: auto; cursor: pointer; color: #57606a; font-size: 22px;
-    border: none; background: transparent; padding: 0 8px;
-  }
-  .modal-body {
-    padding: 16px; overflow: auto;
-    display: grid; grid-template-columns: minmax(320px, 1fr) minmax(400px, 1.2fr); gap: 20px;
-  }
+  .modal-head .idx input { width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; text-align: center; }
+  .modal-head .close { margin-left: auto; cursor: pointer; color: #57606a; font-size: 22px; border: none; background: transparent; padding: 0 8px; }
+  .modal-body { padding: 16px; overflow: auto; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(400px, 1.2fr); gap: 20px; }
   @media (max-width: 900px) { .modal-body { grid-template-columns: 1fr; } }
-  .img-panel { min-width: 0; }
-  .img-panel .url {
-    font-size: 12px; color: #57606a; word-break: break-all; margin-bottom: 8px;
-  }
+  .img-panel .url { font-size: 12px; color: #57606a; word-break: break-all; margin-bottom: 8px; }
   .img-panel .url a { color: #0969da; text-decoration: none; }
-  .img-panel .url a:hover { text-decoration: underline; }
-  .img-panel img {
-    width: 100%; max-height: 65vh; object-fit: contain; border-radius: 6px;
-    background: #f6f8fa; border: 1px solid #eaecef;
-  }
-  .img-panel .img-err {
-    padding: 40px; text-align: center; color: #cf222e; background: #ffebe9;
-    border-radius: 6px; font-size: 12px;
-  }
+  .img-panel img { width: 100%; max-height: 65vh; object-fit: contain; border-radius: 6px; background: #f6f8fa; border: 1px solid #eaecef; }
+  .img-panel .img-err { padding: 40px; text-align: center; color: #cf222e; background: #ffebe9; border-radius: 6px; font-size: 12px; }
 
-  .fields-panel { min-width: 0; }
   .status-bar { display: flex; gap: 8px; margin-bottom: 14px; }
-  .status-bar button {
-    flex: 1; padding: 10px 8px; border: 2px solid #d0d7de; background: #fff; border-radius: 8px;
-    cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s;
-  }
+  .status-bar button { flex: 1; padding: 10px 8px; border: 2px solid #d0d7de; background: #fff; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s; }
   .status-bar button:hover { transform: translateY(-1px); }
   .status-bar button.active[data-status="todo"] { background: #fff8c5; border-color: #d4a72c; color: #7a5100; }
   .status-bar button.active[data-status="done"] { background: #dafbe1; border-color: #1a7f37; color: #1a7f37; }
   .status-bar button.active[data-status="issue"] { background: #ffebe9; border-color: #cf222e; color: #cf222e; }
   .status-bar button.active[data-status="skip"] { background: #eaeef2; border-color: #57606a; color: #57606a; }
 
-  .fields-section-title {
-    font-size: 12px; color: #57606a; font-weight: 600;
-    margin: 6px 0 8px; text-transform: uppercase; letter-spacing: 0.5px;
-  }
+  .fields-section-title { font-size: 12px; color: #57606a; font-weight: 600; margin: 6px 0 8px; text-transform: uppercase; letter-spacing: 0.5px; }
   .fields-section-title.pinned { color: #0969da; }
   .fields-section-divider { height: 1px; background: #eaecef; margin: 14px 0 12px; }
-
   .field-row { margin-bottom: 10px; }
-  .field-row label {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 12px; color: #57606a; margin-bottom: 3px; font-weight: 500;
-  }
+  .field-row label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #57606a; margin-bottom: 3px; font-weight: 500; }
   .field-row .fid { font-size: 11px; color: #8b949e; font-weight: normal; }
-  .field-row.pinned {
-    background: linear-gradient(90deg, #fff7d6 0%, #fffdf5 100%);
-    border-left: 4px solid #f0b429;
-    padding: 10px 12px 10px 10px; border-radius: 6px; margin-bottom: 12px;
-  }
+  .field-row.pinned { background: linear-gradient(90deg, #fff7d6 0%, #fffdf5 100%); border-left: 4px solid #f0b429; padding: 10px 12px 10px 10px; border-radius: 6px; margin-bottom: 12px; }
   .field-row.pinned label { font-size: 14px; color: #7a5100; font-weight: 600; }
-  .field-row.pinned textarea, .field-row.pinned input {
-    font-size: 14px; padding: 8px 10px; border-width: 2px;
-  }
-  .field-row textarea, .field-row input {
-    width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px;
-    font-family: inherit; font-size: 13px; resize: vertical;
-  }
-  .field-row textarea:focus, .field-row input:focus {
-    outline: none; border-color: #0969da; box-shadow: 0 0 0 3px rgba(9,105,218,0.15);
-  }
-  .field-row.modified textarea, .field-row.modified input {
-    background: #fff8c5; border-color: #d4a72c;
-  }
-  .field-row .original {
-    font-size: 11px; color: #8b949e; margin-top: 3px; padding-left: 4px;
-  }
-  .field-row .reset-btn {
-    background: transparent; border: none; color: #0969da; cursor: pointer;
-    font-size: 11px; padding: 0; margin-left: auto;
-  }
-  .field-row .pin-btn {
-    background: transparent; border: none; cursor: pointer;
-    color: #8b949e; font-size: 14px; padding: 0 4px;
-  }
+  .field-row.pinned textarea, .field-row.pinned input { font-size: 14px; padding: 8px 10px; border-width: 2px; }
+  .field-row textarea, .field-row input { width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font-family: inherit; font-size: 13px; resize: vertical; }
+  .field-row textarea:focus, .field-row input:focus { outline: none; border-color: #0969da; box-shadow: 0 0 0 3px rgba(9,105,218,0.15); }
+  .field-row.modified textarea, .field-row.modified input { background: #fff8c5; border-color: #d4a72c; }
+  .field-row .original { font-size: 11px; color: #8b949e; margin-top: 3px; padding-left: 4px; }
+  .field-row .reset-btn { background: transparent; border: none; color: #0969da; cursor: pointer; font-size: 11px; padding: 0; margin-left: auto; }
+  .field-row .pin-btn { background: transparent; border: none; cursor: pointer; color: #8b949e; font-size: 14px; padding: 0 4px; }
   .field-row .pin-btn:hover { color: #0969da; }
   .field-row.pinned .pin-btn { color: #f0b429; }
   .note-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e1e4e8; }
   .note-row label { font-size: 12px; color: #57606a; display: block; margin-bottom: 4px; }
-  .note-row textarea {
-    width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px;
-    font-family: inherit; font-size: 13px; resize: vertical;
-  }
+  .note-row textarea { width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font-family: inherit; font-size: 13px; resize: vertical; }
 
-  .toast {
-    position: fixed; top: 70px; right: 20px; background: #1f2328; color: #fff;
-    padding: 10px 16px; border-radius: 6px; z-index: 200; font-size: 13px;
-    animation: slideIn 0.2s ease;
-  }
+  .toast { position: fixed; top: 70px; right: 20px; background: #1f2328; color: #fff; padding: 10px 16px; border-radius: 6px; z-index: 200; font-size: 13px; animation: slideIn 0.2s ease; }
   .toast.error { background: #cf222e; }
   .toast.success { background: #1a7f37; }
   @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  kbd { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 3px; padding: 1px 5px; font-family: monospace; font-size: 11px; }
 
-  kbd {
-    background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 3px;
-    padding: 1px 5px; font-family: monospace; font-size: 11px;
-  }
-
-  /* 进度条 */
-  .progress-bar {
-    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
-    padding: 3px 8px; background: #f6f8fa; border-radius: 12px;
-  }
-  .progress-bar .track {
-    width: 120px; height: 6px; background: #e1e4e8; border-radius: 3px; overflow: hidden;
-  }
-  .progress-bar .fill {
-    height: 100%; background: linear-gradient(90deg, #1a7f37 0%, #2ea043 100%);
-    transition: width 0.3s ease;
-  }
+  .progress-bar { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 8px; background: #f6f8fa; border-radius: 12px; }
+  .progress-bar .track { width: 120px; height: 6px; background: #e1e4e8; border-radius: 3px; overflow: hidden; }
+  .progress-bar .fill { height: 100%; background: linear-gradient(90deg, #1a7f37 0%, #2ea043 100%); transition: width 0.3s ease; }
   .progress-bar .pct { font-weight: 600; color: #1a7f37; min-width: 40px; text-align: right; }
 
-  /* 恢复上次位置的横幅 */
-  .resume-banner {
-    background: linear-gradient(90deg, #ddf4ff 0%, #f0f7ff 100%);
-    border: 1px solid #b6e3ff; border-radius: 8px;
-    padding: 12px 16px; margin-bottom: 12px;
-    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  }
+  .resume-banner { background: linear-gradient(90deg, #ddf4ff 0%, #f0f7ff 100%); border: 1px solid #b6e3ff; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .resume-banner .icon { font-size: 22px; }
   .resume-banner .text { flex: 1; min-width: 200px; }
   .resume-banner .text b { color: #0969da; }
-  .resume-banner .close-x {
-    background: transparent; border: none; cursor: pointer;
-    color: #57606a; font-size: 18px; padding: 0 6px;
-  }
+  .resume-banner .close-x { background: transparent; border: none; cursor: pointer; color: #57606a; font-size: 18px; padding: 0 6px; }
 
-  /* 分页 */
-  .pagination {
-    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
-    background: #f6f8fa; border-top: 1px solid #e1e4e8; flex-wrap: wrap;
-  }
+  .pagination { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #f6f8fa; border-top: 1px solid #e1e4e8; flex-wrap: wrap; }
   .pagination .info { color: #57606a; font-size: 12px; }
-  .pagination .page-input {
-    width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px;
-    text-align: center; font-size: 12px;
-  }
-  .pagination select {
-    padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px; background: #fff;
-  }
+  .pagination .page-input { width: 60px; padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; text-align: center; font-size: 12px; }
+  .pagination select { padding: 3px 6px; border: 1px solid #d0d7de; border-radius: 4px; font-size: 12px; background: #fff; }
 
-  /* 高亮上次核验位置的行 */
-  tr.last-position td.col-idx {
-    background: #ddf4ff; font-weight: 700; color: #0969da;
-    box-shadow: inset 3px 0 0 #0969da;
-  }
+  tr.last-position td.col-idx { background: #ddf4ff; font-weight: 700; color: #0969da; box-shadow: inset 3px 0 0 #0969da; }
   tr.last-position td.col-idx::before { content: "📍 "; }
 
-  /* 自动保存指示 */
-  .save-indicator {
-    font-size: 11px; color: #57606a; display: inline-flex; align-items: center; gap: 4px;
-  }
+  .save-indicator { font-size: 11px; color: #57606a; display: inline-flex; align-items: center; gap: 4px; }
   .save-indicator.saving { color: #9a6700; }
   .save-indicator.saved { color: #1a7f37; }
-  .save-indicator .dot {
-    width: 6px; height: 6px; border-radius: 50%; background: currentColor;
-  }
+  .save-indicator .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .import-hint { font-size: 11px; color: #8b949e; margin-left: 4px; }
 </style>
 </head>
 <body>
 <header>
   <h1>大模型评测样本核验</h1>
   <div class="toolbar">
-    <label class="file-label">
-      导入样本CSV
-      <input type="file" class="file-input" id="fileMain" accept=".csv">
+    <label class="file-label" title="支持 CSV / XLSX / XLS">
+      导入样本
+      <input type="file" class="file-input" id="fileMain" accept=".csv,.xlsx,.xls">
     </label>
-    <label class="file-label" title="追加导入另一批样本（可与主样本字段结构不同），合并到同一张表格">
-      导入自定义样本CSV
-      <input type="file" class="file-input" id="fileRef" accept=".csv">
+    <label class="file-label" title="追加导入另一批样本（支持 CSV/XLSX），任何含图片URL的列都会被自动识别">
+      导入自定义样本
+      <input type="file" class="file-input" id="fileRef" accept=".csv,.xlsx,.xls">
     </label>
-    <label class="file-label" title="字段字典（field_id → field_name_cn）">
+    <label class="file-label" title="字段字典（field_id → field_name_cn），支持 CSV/XLSX">
       导入字段字典
-      <input type="file" class="file-input" id="fileDict" accept=".csv">
+      <input type="file" class="file-input" id="fileDict" accept=".csv,.xlsx,.xls">
     </label>
+    <span class="import-hint">支持 CSV / XLSX / XLS</span>
   </div>
   <div class="stats" id="stats"></div>
   <div class="toolbar" id="exportBar" style="display:none">
-    <span class="save-indicator" id="saveIndicator" title="数据自动保存到浏览器本地数据库（IndexedDB），关闭页面/浏览器后再打开可继续"><span class="dot"></span><span id="saveText">未保存</span></span>
+    <span class="save-indicator" id="saveIndicator" title="数据自动保存到浏览器本地数据库（IndexedDB）"><span class="dot"></span><span id="saveText">未保存</span></span>
     <button class="btn" id="btnJumpLast" title="跳到上次核验的位置">📍 上次位置</button>
     <button class="btn" id="btnSave" title="立即保存进度到浏览器">保存进度</button>
-    <button class="btn primary" id="btnExportOrig">导出(原格式)</button>
-    <button class="btn primary" id="btnExportFlat">导出(平铺)</button>
+    <button class="btn primary" id="btnExportOrig">导出 CSV(原格式)</button>
+    <button class="btn primary" id="btnExportFlat">导出 CSV(平铺)</button>
+    <button class="btn primary" id="btnExportXlsx">导出 XLSX</button>
     <button class="btn danger" id="btnClear" title="清空所有数据和进度">清空</button>
   </div>
 </header>
@@ -367,12 +234,12 @@
   <div class="empty" id="empty">
     <h2>使用说明</h2>
     <p>
-      1. 点击 <b>导入样本CSV</b>：文件需包含 <code>img_url</code> 与 <code>data</code> 列，或 <code>img_url</code> + 已展开的字段列。<b>支持 1 万+ 条样本</b>。<br>
-      2. （可选）点击 <b>导入字段字典</b>：CSV 包含 <code>field_id, field_name_cn</code>，用于将 field_id 翻译成中文字段名。<br>
-      3. （可选）点击 <b>导入自定义样本CSV</b>：追加另一批样本（可与主样本字段结构不同），合并到同一表格；每行会标注来源。<br>
-      4. 在表格视图中通过筛选、图片大小控制等浏览样本；点击图片可打开详情弹窗核验/编辑。<br>
-      5. <b>随时中断都不会丢失进度</b>：每次操作都自动保存到浏览器本地数据库（IndexedDB），下次打开可通过"📍 上次位置"一键跳回。<br>
-      6. 完成后点击 <b>导出</b>，可获得包含全部操作结果的 CSV 文件。
+      1. 点击 <b>导入样本</b>：支持 <code>.csv / .xlsx / .xls</code>。文件需含 <code>img_url</code> 与 <code>data</code> 列，或 <code>img_url</code> + 已展开字段列，或任何含图片URL的列。<b>支持 1 万+ 条样本</b>。<br>
+      2. （可选）<b>导入字段字典</b>：包含 <code>field_id, field_name_cn</code>，用于将 field_id 翻译成中文。<br>
+      3. （可选）<b>导入自定义样本</b>：任何列名含 <code>url/img/image/pic/photo/图片/链接/地址</code> 或值形如图片URL的列都会被自动识别为图片列，其他字段可自定义。<br>
+      4. 在表格视图中通过筛选、图片大小控制浏览样本；点击图片可打开详情弹窗核验/编辑。<br>
+      5. <b>随时中断都不会丢失进度</b>：每次操作自动保存到浏览器本地数据库（IndexedDB），下次打开可通过"📍 上次位置"一键跳回。<br>
+      6. 完成后点击 <b>导出</b>，可获得 CSV 或 XLSX 格式的核验结果。
     </p>
     <p style="color:#8b949e; font-size:12px; margin-top:20px">
       详情弹窗内快捷键：<kbd>←</kbd>/<kbd>→</kbd> 上下条 &nbsp; <kbd>1</kbd> 已核验 &nbsp; <kbd>2</kbd> 有问题 &nbsp; <kbd>3</kbd> 跳过 &nbsp; <kbd>Esc</kbd> 关闭
@@ -382,14 +249,12 @@
 </main>
 
 <div id="modalHost"></div>
-
 <script>
 // ============= IndexedDB 存储 =============
-// localStorage 有 ~5MB 上限，导入 1 万行数据会超限。改用 IndexedDB 存储大数据。
 const DB_NAME = 'llm_review_db';
 const DB_VERSION = 1;
-const STORE_STATE = 'state';   // key: 'main' → 完整 state（分段存储 rows）
-const STORE_ROWS  = 'rows';    // key: 索引号 → row 对象（暂未使用，预留分片存储）
+const STORE_STATE = 'state';
+const STORE_ROWS  = 'rows';
 const LEGACY_LOCALSTORAGE_KEY = 'llm_review_state_v2';
 
 let dbPromise = null;
@@ -443,14 +308,9 @@ let state = {
   refData: {},
   refFieldMeta: [],
   currentIdx: 0,
-  lastPosition: 0,       // 最后核验/编辑的行号，用于恢复
-  showResumeBanner: false, // 是否显示"跳回上次位置"横幅
-  filter: {
-    status: '',
-    source: '',
-    text: '',
-    fieldFilters: [],
-  },
+  lastPosition: 0,
+  showResumeBanner: false,
+  filter: { status: '', source: '', text: '', fieldFilters: [] },
   originalHeader: [],
   mode: 'json',
   pinnedFields: [],
@@ -461,7 +321,18 @@ let state = {
   lastSavedAt: 0,
 };
 
-// ============= CSV 解析 =============
+// ============= 通用工具 =============
+function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeAttr(s) { return escapeHtml(s).replace(/\n/g, '&#10;'); }
+function toast(msg, type) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (type ? ' ' + type : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2400);
+}
+
+// ============= CSV / XLSX 通用解析 =============
 function decodeBuffer(buffer) {
   const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
   if (!utf8.includes('�')) return utf8;
@@ -501,7 +372,6 @@ function toCSV(header, rows) {
   for (const r of rows) lines.push(header.map(h => csvEscape(r[h])).join(','));
   return '﻿' + lines.join('\n');
 }
-
 function readFileAsBuffer(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -510,13 +380,73 @@ function readFileAsBuffer(file) {
     r.readAsArrayBuffer(file);
   });
 }
+// 判断文件类型
+function fileKind(file) {
+  const n = (file.name || '').toLowerCase();
+  if (n.endsWith('.xlsx') || n.endsWith('.xls') || n.endsWith('.xlsm') || n.endsWith('.xlsb')) return 'xlsx';
+  return 'csv';
+}
+// 读取文件并返回 rows: [[cell,...], ...]，第一行为表头
+async function readTabularFile(file) {
+  const buf = await readFileAsBuffer(file);
+  if (fileKind(file) === 'xlsx') {
+    if (typeof XLSX === 'undefined') throw new Error('XLSX 库未加载，请检查网络');
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheetName = wb.SheetNames[0];
+    if (!sheetName) throw new Error('工作簿为空');
+    const sheet = wb.Sheets[sheetName];
+    // 返回二维数组（保持空字符串），日期转字符串
+    const arr = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: false });
+    return arr.map(r => r.map(v => v == null ? '' : String(v)));
+  } else {
+    const text = decodeBuffer(buf);
+    return parseCSV(text);
+  }
+}
 
-function parseSampleCSV(text) {
-  const rows = parseCSV(text);
-  if (!rows.length) throw new Error('CSV 为空');
-  const header = rows[0].map(h => h.trim());
-  const urlIdx = header.findIndex(h => /^(img_?url|url)$/i.test(h));
-  if (urlIdx === -1) throw new Error('未找到 img_url / url 列');
+// ============= 图片 URL 列自动识别 =============
+// 优先按列名匹配，其次按值抽样匹配
+const URL_NAME_PATTERNS = /(img_?url|image_?url|photo_?url|pic(?:ture)?_?url|thumb|thumbnail|url|image|img|pic|photo|图片|图|封面|链接|地址)/i;
+function looksLikeImageUrl(v) {
+  if (!v) return false;
+  const s = String(v).trim();
+  if (s.length > 2048) return false;
+  if (!/^(https?:)?\/\//i.test(s) && !/^data:image\//i.test(s) && !/^\/\//.test(s)) return false;
+  // http(s)://... 或 //... 或 data:image/...
+  return /\.(jpe?g|png|gif|webp|bmp|svg|avif|tiff?)(\?|#|$)/i.test(s) || /image|img|photo|pic|thumb|avatar|cover|cdn|upload|oss|cos|obs|s3/i.test(s) || /^data:image\//i.test(s);
+}
+function detectImageUrlColumn(header, dataRows) {
+  // 1) 按列名匹配
+  for (let i = 0; i < header.length; i++) {
+    const h = String(header[i] || '').trim();
+    if (URL_NAME_PATTERNS.test(h)) return i;
+  }
+  // 2) 按值抽样：取前 30 行，某列 URL-like 占比 >= 60% 即认定
+  const sampleN = Math.min(dataRows.length, 30);
+  let best = -1, bestScore = 0;
+  for (let c = 0; c < header.length; c++) {
+    let hit = 0, total = 0;
+    for (let r = 0; r < sampleN; r++) {
+      const v = dataRows[r] && dataRows[r][c];
+      if (v == null || v === '') continue;
+      total++;
+      if (looksLikeImageUrl(v)) hit++;
+    }
+    if (total >= 3) {
+      const score = hit / total;
+      if (score >= 0.6 && score > bestScore) { bestScore = score; best = c; }
+    }
+  }
+  return best;
+}
+
+// ============= 样本解析（CSV/XLSX 通用）=============
+function parseSampleRows(allRows) {
+  if (!allRows.length) throw new Error('文件为空');
+  const header = allRows[0].map(h => String(h == null ? '' : h).trim());
+  const dataRows = allRows.slice(1);
+  const urlIdx = detectImageUrlColumn(header, dataRows);
+  if (urlIdx === -1) throw new Error('未识别到图片URL列。请确认表格中存在含 URL 的列（列名包含 url/img/image/pic/图片/链接/地址 之一，或该列值为图片 URL）');
   const dataIdx = header.findIndex(h => h.toLowerCase() === 'data');
   const longFidIdx = header.findIndex(h => h.toLowerCase() === 'field_id');
   const longValIdx = header.findIndex(h => h.toLowerCase() === 'value');
@@ -528,15 +458,14 @@ function parseSampleCSV(text) {
     const key = String(fid);
     if (key !== '' && !seen.has(key)) { seen.add(key); fieldOrder.push(fid); }
   };
-
   let mode = 'flat';
 
   if (dataIdx !== -1) {
     mode = 'json';
-    for (let i = 1; i < rows.length; i++) {
-      const url = rows[i][urlIdx] || '';
+    for (let i = 0; i < dataRows.length; i++) {
+      const url = dataRows[i][urlIdx] || '';
       if (!url) continue;
-      const raw = rows[i][dataIdx] || '';
+      const raw = dataRows[i][dataIdx] || '';
       let items = [];
       try {
         const obj = JSON.parse(raw);
@@ -549,18 +478,16 @@ function parseSampleCSV(text) {
         fieldsMap[String(fid)] = it.value ?? '';
       });
       const other = {};
-      header.forEach((h, idx) => {
-        if (idx !== urlIdx && idx !== dataIdx) other[h] = rows[i][idx] || '';
-      });
+      header.forEach((h, idx) => { if (idx !== urlIdx && idx !== dataIdx) other[h] = dataRows[i][idx] || ''; });
       outRows.push({ img_url: url, fieldsMap, other, rawFieldIds: items.map(it => it.field_id ?? it.fieldId ?? '') });
     }
   } else if (longFidIdx !== -1 && longValIdx !== -1) {
     mode = 'long';
     const byUrl = new Map();
-    for (let i = 1; i < rows.length; i++) {
-      const url = rows[i][urlIdx] || '';
-      const fid = rows[i][longFidIdx] || '';
-      const val = rows[i][longValIdx] || '';
+    for (let i = 0; i < dataRows.length; i++) {
+      const url = dataRows[i][urlIdx] || '';
+      const fid = dataRows[i][longFidIdx] || '';
+      const val = dataRows[i][longValIdx] || '';
       if (!url) continue;
       if (!byUrl.has(url)) byUrl.set(url, { img_url: url, fieldsMap: {}, other: {}, rawFieldIds: [] });
       const rec = byUrl.get(url);
@@ -571,29 +498,27 @@ function parseSampleCSV(text) {
     outRows.push(...byUrl.values());
   } else {
     mode = 'flat';
-    const fieldCols = header.map((h, idx) => ({ name: h, idx })).filter(x => x.idx !== urlIdx);
+    const fieldCols = header.map((h, idx) => ({ name: h, idx })).filter(x => x.idx !== urlIdx && x.name !== '');
     fieldCols.forEach(fc => addField(fc.name));
-    for (let i = 1; i < rows.length; i++) {
-      const url = rows[i][urlIdx] || '';
+    for (let i = 0; i < dataRows.length; i++) {
+      const url = dataRows[i][urlIdx] || '';
       if (!url) continue;
       const fieldsMap = {};
-      fieldCols.forEach(fc => { fieldsMap[String(fc.name)] = rows[i][fc.idx] || ''; });
+      fieldCols.forEach(fc => { fieldsMap[String(fc.name)] = dataRows[i][fc.idx] || ''; });
       outRows.push({ img_url: url, fieldsMap, other: {}, rawFieldIds: fieldCols.map(fc => fc.name) });
     }
   }
-  return { rows: outRows, fieldOrder, mode, header };
+  return { rows: outRows, fieldOrder, mode, header, urlColName: header[urlIdx] };
 }
 
-// ============= 主样本导入 =============
-async function importMainCSV(file) {
+// ============= 导入 =============
+async function importMainFile(file) {
   try {
-    toast('正在导入...', '');
-    const buf = await readFileAsBuffer(file);
-    const text = decodeBuffer(buf);
-    const parsed = parseSampleCSV(text);
+    toast('正在导入 ' + file.name + ' ...', '');
+    const all = await readTabularFile(file);
+    const parsed = parseSampleRows(all);
     state.originalHeader = parsed.header.slice();
     state.mode = parsed.mode === 'long' ? 'flat' : parsed.mode;
-
     state.rows = parsed.rows.map(pr => {
       const fields = parsed.fieldOrder.map(fid => ({
         field_id: fid,
@@ -612,21 +537,20 @@ async function importMainCSV(file) {
     state.showResumeBanner = false;
     state.page = 1;
     state.filter.fieldFilters = [];
+    invalidateFilterCache();
     await saveState();
     renderAll();
-    toast('已导入 ' + state.rows.length + ' 条样本', 'success');
+    toast('已导入 ' + state.rows.length + ' 条样本（图片列：' + (parsed.urlColName || '自动识别') + '）', 'success');
   } catch (e) {
     console.error(e);
     toast('导入失败：' + e.message, 'error');
   }
 }
 
-async function importRefCSV(file) {
+async function importRefFile(file) {
   try {
-    const buf = await readFileAsBuffer(file);
-    const text = decodeBuffer(buf);
-    const parsed = parseSampleCSV(text);
-
+    const all = await readTabularFile(file);
+    const parsed = parseSampleRows(all);
     const existingKeys = new Set(state.fieldMeta.map(m => String(m.field_id)));
     parsed.fieldOrder.forEach(fid => {
       if (!existingKeys.has(String(fid))) {
@@ -637,7 +561,6 @@ async function importRefCSV(file) {
         existingKeys.add(String(fid));
       }
     });
-
     const newRows = parsed.rows.map(pr => {
       const fields = state.fieldMeta.map(m => ({
         field_id: m.field_id,
@@ -647,7 +570,6 @@ async function importRefCSV(file) {
       }));
       return { img_url: pr.img_url, fields, status: 'todo', note: '', other: pr.other, source: 'custom' };
     });
-
     state.rows.forEach(r => {
       const have = new Set(r.fields.map(f => String(f.field_id)));
       state.fieldMeta.forEach(m => {
@@ -657,23 +579,22 @@ async function importRefCSV(file) {
       });
       if (!r.source) r.source = 'main';
     });
-
     state.rows.push(...newRows);
+    invalidateFilterCache();
     await saveState();
     renderAll();
-    toast('自定义样本已加载 (' + newRows.length + ' 条，' + parsed.fieldOrder.length + ' 字段)', 'success');
+    toast('自定义样本已加载 (' + newRows.length + ' 条，图片列：' + (parsed.urlColName || '自动识别') + ')', 'success');
   } catch (e) {
-    toast('自定义样本 CSV 导入失败：' + e.message, 'error');
+    console.error(e);
+    toast('自定义样本导入失败：' + e.message, 'error');
   }
 }
 
-async function importDictCSV(file) {
+async function importDictFile(file) {
   try {
-    const buf = await readFileAsBuffer(file);
-    const text = decodeBuffer(buf);
-    const rows = parseCSV(text);
-    if (!rows.length) { toast('字典 CSV 为空', 'error'); return; }
-    const header = rows[0].map(h => h.trim().toLowerCase());
+    const rows = await readTabularFile(file);
+    if (!rows.length) { toast('字典文件为空', 'error'); return; }
+    const header = rows[0].map(h => String(h || '').trim().toLowerCase());
     const fidIdx = header.indexOf('field_id');
     const nameIdx = header.findIndex(h => h === 'field_name_cn' || h === 'field_name' || h === 'name');
     if (fidIdx === -1 || nameIdx === -1) { toast('字典需要 field_id 与 field_name_cn 列', 'error'); return; }
@@ -688,12 +609,7 @@ async function importDictCSV(file) {
     state.rows.forEach(r => r.fields.forEach(f => {
       if (!f.field_name || f.field_name === String(f.field_id)) f.field_name = dict[f.field_id] || f.field_name;
     }));
-    state.fieldMeta.forEach(m => {
-      m.field_name = dict[m.field_id] || m.field_name || String(m.field_id);
-    });
-    state.refFieldMeta.forEach(m => {
-      m.field_name = dict[m.field_id] || m.field_name || String(m.field_id);
-    });
+    state.fieldMeta.forEach(m => { m.field_name = dict[m.field_id] || m.field_name || String(m.field_id); });
     await saveState();
     renderAll();
     toast('字段字典已加载 (' + Object.keys(dict).length + ' 项)', 'success');
@@ -702,9 +618,8 @@ async function importDictCSV(file) {
   }
 }
 
-// ============= 持久化（IndexedDB + 防抖）=============
+// ============= 持久化 =============
 let saveTimer = null;
-let saveScheduled = false;
 function setSaveIndicator(state_, timeStr) {
   const el = document.getElementById('saveIndicator');
   const txt = document.getElementById('saveText');
@@ -716,13 +631,11 @@ function setSaveIndicator(state_, timeStr) {
 }
 function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer);
-  saveScheduled = true;
   setSaveIndicator('saving');
   saveTimer = setTimeout(() => { saveState(); }, 600);
 }
 async function saveState() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  saveScheduled = false;
   try {
     setSaveIndicator('saving');
     const { modalOpen, ...persist } = state;
@@ -733,16 +646,8 @@ async function saveState() {
     setSaveIndicator('saved', pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()));
   } catch (e) {
     console.warn('IndexedDB 保存失败', e);
-    // 回退到 localStorage（可能因为容量而失败）
-    try {
-      const { modalOpen, rows, ...small } = state;
-      localStorage.setItem(LEGACY_LOCALSTORAGE_KEY + '_meta', JSON.stringify(small));
-      setSaveIndicator('saved');
-      toast('数据量较大，仅保存了核验状态；请及时导出以免丢失编辑', 'error');
-    } catch (e2) {
-      setSaveIndicator('');
-      toast('保存失败：' + e.message, 'error');
-    }
+    setSaveIndicator('');
+    toast('保存失败：' + e.message, 'error');
   }
 }
 async function loadState() {
@@ -757,66 +662,27 @@ async function loadState() {
       if (typeof state.page !== 'number' || state.page < 1) state.page = 1;
       if (typeof state.pageSize !== 'number') state.pageSize = 100;
       if (typeof state.lastPosition !== 'number') state.lastPosition = 0;
-      // 若有数据且上次核验位置 > 0，则显示恢复横幅
-      if (state.rows && state.rows.length > 0 && state.lastPosition > 0) {
-        state.showResumeBanner = true;
-      }
-      return;
+      if (state.rows && state.rows.length > 0 && state.lastPosition > 0) state.showResumeBanner = true;
     }
   } catch (e) { console.warn('IndexedDB 加载失败', e); }
-
-  // 尝试从旧版 localStorage 迁移
-  try {
-    const s = localStorage.getItem(LEGACY_LOCALSTORAGE_KEY);
-    if (s) {
-      const parsed = JSON.parse(s);
-      Object.assign(state, parsed);
-      state.modalOpen = false;
-      if (!state.filter.fieldFilters) state.filter.fieldFilters = [];
-      if (typeof state.imgSize !== 'number') state.imgSize = 160;
-      state.page = 1;
-      state.pageSize = 100;
-      state.lastPosition = state.currentIdx || 0;
-      if (state.rows && state.rows.length > 0 && state.lastPosition > 0) {
-        state.showResumeBanner = true;
-      }
-      // 迁移到 IndexedDB 并清理旧数据
-      await saveState();
-      try { localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY); } catch (e) {}
-    }
-  } catch (e) {}
 }
 
-// ============= 筛选逻辑 =============
+// ============= 筛选 =============
 function matchFieldFilter(row, filter) {
   const f = row.fields.find(x => String(x.field_id) === String(filter.field_id));
   const v = f ? String(f.value ?? '') : '';
   switch (filter.op) {
     case 'contains': return v.includes(String(filter.value ?? ''));
     case 'equals':   return v === String(filter.value ?? '');
-    case 'gte': {
-      const n = parseFloat(v); const t = parseFloat(filter.value);
-      return !isNaN(n) && !isNaN(t) && n >= t;
-    }
-    case 'lte': {
-      const n = parseFloat(v); const t = parseFloat(filter.value);
-      return !isNaN(n) && !isNaN(t) && n <= t;
-    }
+    case 'gte': { const n = parseFloat(v), t = parseFloat(filter.value); return !isNaN(n)&&!isNaN(t)&&n>=t; }
+    case 'lte': { const n = parseFloat(v), t = parseFloat(filter.value); return !isNaN(n)&&!isNaN(t)&&n<=t; }
     case 'has':   return v.trim() !== '';
     case 'empty': return v.trim() === '';
     default: return true;
   }
 }
-// 缓存筛选结果以提升 1 万行时的性能
-let _filteredCache = null;
-let _filteredCacheKey = null;
-function filterCacheKey() {
-  return JSON.stringify({
-    n: state.rows.length,
-    f: state.filter,
-    v: state.rows.length && state.rows[0]._v || 0, // 结构变化时可以增
-  });
-}
+let _filteredCache = null, _filteredCacheKey = null;
+function filterCacheKey() { return JSON.stringify({ n: state.rows.length, f: state.filter }); }
 function invalidateFilterCache() { _filteredCache = null; _filteredCacheKey = null; }
 function filteredRows() {
   const key = filterCacheKey();
@@ -838,8 +704,7 @@ function filteredRows() {
     if (!ok) continue;
     arr.push({ r, i });
   }
-  _filteredCache = arr;
-  _filteredCacheKey = key;
+  _filteredCache = arr; _filteredCacheKey = key;
   return arr;
 }
 
@@ -905,6 +770,10 @@ function renderResumeBanner() {
     + '</div>';
 }
 
+function isPinned(fieldId) {
+  return state.pinnedFields.some(fid => String(fid) === String(fieldId));
+}
+
 function renderPinToolbar() {
   const meta = state.fieldMeta;
   if (!meta.length) return '';
@@ -936,10 +805,8 @@ function renderFilterChips() {
       + '<span class="x" onclick="removeFieldFilter(' + i + ')" title="移除">×</span>'
       + '</span>';
   }).join('');
-
   const meta = state.fieldMeta;
   const fieldOptions = meta.map(m => '<option value="' + escapeAttr(String(m.field_id)) + '">' + escapeHtml(m.field_name || String(m.field_id)) + '</option>').join('');
-
   return '<div class="filter-chips" id="filterChips">'
     + chips
     + '<div class="add-filter-row">'
@@ -978,15 +845,11 @@ function renderPagination(filteredLen) {
 
 function renderTable() {
   const meta = state.fieldMeta;
-  const pinnedMeta = state.pinnedFields
-    .map(fid => meta.find(m => String(m.field_id) === String(fid)))
-    .filter(Boolean);
+  const pinnedMeta = state.pinnedFields.map(fid => meta.find(m => String(m.field_id) === String(fid))).filter(Boolean);
   const restMeta = meta.filter(m => !isPinned(m.field_id));
   const sortedMeta = [...pinnedMeta, ...restMeta];
   const filtered = filteredRows();
   const imgSize = state.imgSize;
-
-  // 分页切片
   const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
   if (state.page > totalPages) state.page = totalPages;
   const pageStart = (state.page - 1) * state.pageSize;
@@ -1034,19 +897,13 @@ function renderTable() {
       renderPagination(filtered.length) +
     '</div>';
   document.getElementById('content').innerHTML = html;
-
-  // 滚动到"上次位置"行（若可见）
   scrollToLastPositionIfVisible();
 }
 
 function scrollToLastPositionIfVisible() {
   if (state.lastPosition <= 0) return;
   const tr = document.querySelector('tr[data-idx="' + state.lastPosition + '"]');
-  if (tr) {
-    setTimeout(() => {
-      tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
-  }
+  if (tr) setTimeout(() => { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
 }
 
 function renderTableRow(r, i, meta, imgSize) {
@@ -1123,13 +980,8 @@ function renderModal() {
     + '</div>';
 }
 
-function isPinned(fieldId) {
-  return state.pinnedFields.some(fid => String(fid) === String(fieldId));
-}
-
 function renderFieldsSections(row, ref) {
-  const pinnedList = [];
-  const normalList = [];
+  const pinnedList = [], normalList = [];
   row.fields.forEach((f, fi) => {
     if (isPinned(f.field_id)) pinnedList.push({ f, fi });
     else normalList.push({ f, fi });
@@ -1153,4 +1005,366 @@ function renderFieldsSections(row, ref) {
 }
 
 function renderFieldRow(f, fi, ref, pinned) {
-  const mo
+  const modified = f.value !== f.original;
+  const pinBtn = '<button class="pin-btn" onclick="togglePin(\'' + escapeAttr(String(f.field_id)) + '\')" title="' + (pinned?'取消置顶':'设为重点字段') + '">' + (pinned?'📌':'📍') + '</button>';
+  const resetBtn = modified ? '<button class="reset-btn" onclick="resetField(' + fi + ')" title="还原为原值">↺ 还原</button>' : '';
+  return '<div class="field-row ' + (pinned?'pinned':'') + ' ' + (modified?'modified':'') + '">'
+    + '<label>' + pinBtn + escapeHtml(f.field_name || String(f.field_id))
+    + ' <span class="fid">#' + escapeHtml(String(f.field_id)) + '</span>'
+    + resetBtn + '</label>'
+    + '<textarea rows="2" onchange="updateField(' + fi + ', this.value)" oninput="markDirty(' + fi + ', this.value)">' + escapeHtml(f.value) + '</textarea>'
+    + (modified ? '<div class="original">原值：' + escapeHtml(f.original) + '</div>' : '')
+    + '</div>';
+}
+
+// ============= 操作 =============
+function openDetail(idx) {
+  state.currentIdx = idx;
+  state.lastPosition = idx;
+  state.modalOpen = true;
+  state.showResumeBanner = false;
+  renderModal();
+  scheduleSave();
+}
+function closeDetail() { state.modalOpen = false; renderModal(); }
+function gotoIdx(idx) {
+  idx = Number(idx);
+  if (!Number.isFinite(idx) || idx < 0 || idx >= state.rows.length) return;
+  state.currentIdx = idx;
+  state.lastPosition = idx;
+  renderModal();
+  scheduleSave();
+}
+function jumpToNextTodo() {
+  for (let i = state.currentIdx + 1; i < state.rows.length; i++) {
+    if (state.rows[i].status === 'todo') { gotoIdx(i); return; }
+  }
+  toast('后续已无待核验样本', '');
+}
+function setStatus(s) {
+  const r = state.rows[state.currentIdx];
+  if (!r) return;
+  r.status = s;
+  invalidateFilterCache();
+  renderAll();
+  scheduleSave();
+}
+function setStatusForIdx(i, s) {
+  const r = state.rows[i]; if (!r) return;
+  r.status = s;
+  state.lastPosition = i;
+  invalidateFilterCache();
+  renderStats();
+  // 更新单行状态样式
+  const tr = document.querySelector('tr[data-idx="' + i + '"]');
+  if (tr) tr.className = 'status-' + s + (i === state.lastPosition ? ' last-position' : '');
+  scheduleSave();
+}
+function updateField(fi, val) {
+  const r = state.rows[state.currentIdx]; if (!r) return;
+  const f = r.fields[fi]; if (!f) return;
+  const changed = f.value !== val;
+  f.value = val;
+  // 修改了结果值则自动标记为已核验
+  if (changed && val !== f.original && r.status !== 'done') r.status = 'done';
+  state.lastPosition = state.currentIdx;
+  invalidateFilterCache();
+  renderModal();
+  renderStats();
+  scheduleSave();
+}
+function markDirty(fi, val) {
+  // 即时更新，不重渲，避免焦点跳失
+  const r = state.rows[state.currentIdx]; if (!r) return;
+  const f = r.fields[fi]; if (!f) return;
+  f.value = val;
+}
+function updateFieldForIdx(i, fid, val) {
+  const r = state.rows[i]; if (!r) return;
+  const f = r.fields.find(x => String(x.field_id) === String(fid));
+  if (!f) return;
+  if (f.value === val) return;
+  f.value = val;
+  // 修改了结果值则自动标记为已核验
+  if (val !== f.original && r.status !== 'done') {
+    r.status = 'done';
+    const tr = document.querySelector('tr[data-idx="' + i + '"]');
+    if (tr) {
+      tr.className = 'status-done' + (i === state.lastPosition ? ' last-position' : '');
+      const sel = tr.querySelector('td.col-status select');
+      if (sel) sel.value = 'done';
+    }
+    renderStats();
+  }
+  state.lastPosition = i;
+  invalidateFilterCache();
+  scheduleSave();
+}
+function updateNote(val) {
+  const r = state.rows[state.currentIdx]; if (!r) return;
+  r.note = val;
+  state.lastPosition = state.currentIdx;
+  invalidateFilterCache();
+  scheduleSave();
+}
+function updateNoteForIdx(i, val) {
+  const r = state.rows[i]; if (!r) return;
+  r.note = val;
+  state.lastPosition = i;
+  invalidateFilterCache();
+  scheduleSave();
+}
+function resetField(fi) {
+  const r = state.rows[state.currentIdx]; if (!r) return;
+  const f = r.fields[fi]; if (!f) return;
+  f.value = f.original;
+  invalidateFilterCache();
+  renderModal();
+  scheduleSave();
+}
+function togglePin(fid) {
+  if (isPinned(fid)) unpinField(fid);
+  else pinField(fid);
+}
+function pinField(fid) {
+  if (!isPinned(fid)) state.pinnedFields.push(fid);
+  renderAll();
+  scheduleSave();
+}
+function unpinField(fid) {
+  state.pinnedFields = state.pinnedFields.filter(x => String(x) !== String(fid));
+  renderAll();
+  scheduleSave();
+}
+function clearPinned() { state.pinnedFields = []; renderAll(); scheduleSave(); }
+
+function setFilter(k, v) {
+  state.filter[k] = v;
+  state.page = 1;
+  invalidateFilterCache();
+  renderAll();
+  scheduleSave();
+}
+let _filterTextTimer = null;
+function setFilterDebounced(k, v) {
+  if (_filterTextTimer) clearTimeout(_filterTextTimer);
+  _filterTextTimer = setTimeout(() => { setFilter(k, v); }, 260);
+}
+function addFieldFilter() {
+  const fid = document.getElementById('ffField').value;
+  const op = document.getElementById('ffOp').value;
+  const val = document.getElementById('ffVal').value;
+  if (!fid) { toast('请选择字段', 'error'); return; }
+  state.filter.fieldFilters.push({ field_id: fid, op, value: val });
+  state.page = 1;
+  invalidateFilterCache();
+  renderAll();
+  scheduleSave();
+}
+function removeFieldFilter(i) {
+  state.filter.fieldFilters.splice(i, 1);
+  state.page = 1;
+  invalidateFilterCache();
+  renderAll();
+  scheduleSave();
+}
+function clearFieldFilters() {
+  state.filter.fieldFilters = [];
+  state.page = 1;
+  invalidateFilterCache();
+  renderAll();
+  scheduleSave();
+}
+function setImgSize(v) {
+  state.imgSize = Number(v);
+  const label = document.getElementById('imgSizeVal');
+  if (label) label.textContent = state.imgSize + 'px';
+  // 图片尺寸变化仅调整已渲染 img，无需重渲整表
+  document.querySelectorAll('td.col-img img').forEach(img => {
+    img.style.width = state.imgSize + 'px';
+    img.style.height = state.imgSize + 'px';
+  });
+  const imgTh = document.querySelector('th.col-img');
+  if (imgTh) { imgTh.style.minWidth = imgTh.style.width = (state.imgSize+20) + 'px'; }
+  scheduleSave();
+}
+function gotoPage(p) {
+  p = Number(p);
+  if (!Number.isFinite(p) || p < 1) p = 1;
+  state.page = p;
+  renderAll();
+  scheduleSave();
+}
+function setPageSize(v) {
+  state.pageSize = Number(v) || 100;
+  state.page = 1;
+  renderAll();
+  scheduleSave();
+}
+function jumpToLastPosition() {
+  if (!state.rows.length) return;
+  const idx = state.lastPosition || 0;
+  // 若有筛选，先看是否在筛选结果里
+  const filtered = filteredRows();
+  const filteredIdx = filtered.findIndex(x => x.i === idx);
+  if (filteredIdx === -1) {
+    // 上次位置被过滤掉了，直接打开弹窗
+    state.showResumeBanner = false;
+    openDetail(idx);
+    return;
+  }
+  state.page = Math.floor(filteredIdx / state.pageSize) + 1;
+  state.showResumeBanner = false;
+  renderAll();
+  setTimeout(() => {
+    const tr = document.querySelector('tr[data-idx="' + idx + '"]');
+    if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openDetail(idx);
+  }, 60);
+}
+function dismissResumeBanner() {
+  state.showResumeBanner = false;
+  renderAll();
+  scheduleSave();
+}
+
+// ============= 导出 =============
+function download(name, content, mime) {
+  const blob = new Blob([content], { type: mime || 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function downloadBinary(name, u8) {
+  const blob = new Blob([u8], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildExportRowsOriginal() {
+  // 原格式：img_url + data(JSON) + status/note/source + 其他 other
+  const rows = state.rows.map(r => {
+    const items = r.fields
+      .filter(f => f.value !== '' || f.original !== '')
+      .map(f => ({ field_id: f.field_id, field_name: f.field_name, value: f.value }));
+    const out = {
+      img_url: r.img_url,
+      data: JSON.stringify({ items }),
+      status: r.status,
+      note: r.note || '',
+      source: r.source || 'main',
+    };
+    Object.keys(r.other || {}).forEach(k => { if (!(k in out)) out[k] = r.other[k]; });
+    return out;
+  });
+  const otherKeys = new Set();
+  state.rows.forEach(r => Object.keys(r.other || {}).forEach(k => otherKeys.add(k)));
+  const header = ['img_url', 'data', 'status', 'note', 'source', ...Array.from(otherKeys)];
+  return { header, rows };
+}
+function buildExportRowsFlat() {
+  const cols = state.fieldMeta;
+  const otherKeys = new Set();
+  state.rows.forEach(r => Object.keys(r.other || {}).forEach(k => otherKeys.add(k)));
+  const header = ['img_url', 'source', 'status', 'note', ...cols.map(m => m.field_name || String(m.field_id)), ...Array.from(otherKeys)];
+  const rows = state.rows.map(r => {
+    const out = { img_url: r.img_url, source: r.source || 'main', status: r.status, note: r.note || '' };
+    cols.forEach(m => {
+      const f = r.fields.find(x => String(x.field_id) === String(m.field_id));
+      out[m.field_name || String(m.field_id)] = f ? f.value : '';
+    });
+    Object.keys(r.other || {}).forEach(k => { if (!(k in out)) out[k] = r.other[k]; });
+    return out;
+  });
+  return { header, rows };
+}
+function exportCSVOriginal() {
+  if (!state.rows.length) return;
+  const { header, rows } = buildExportRowsOriginal();
+  download('samples_reviewed_' + Date.now() + '.csv', toCSV(header, rows));
+  toast('已导出（原格式 CSV）', 'success');
+}
+function exportCSVFlat() {
+  if (!state.rows.length) return;
+  const { header, rows } = buildExportRowsFlat();
+  download('samples_reviewed_flat_' + Date.now() + '.csv', toCSV(header, rows));
+  toast('已导出（平铺 CSV）', 'success');
+}
+function exportXLSX() {
+  if (!state.rows.length) return;
+  if (typeof XLSX === 'undefined') { toast('XLSX 库未加载', 'error'); return; }
+  const { header, rows } = buildExportRowsFlat();
+  const aoa = [header, ...rows.map(r => header.map(h => r[h] ?? ''))];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  // 设置列宽
+  ws['!cols'] = header.map(h => ({ wch: h === 'img_url' ? 40 : Math.min(30, Math.max(10, String(h).length + 4)) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'reviewed');
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  downloadBinary('samples_reviewed_' + Date.now() + '.xlsx', new Uint8Array(out));
+  toast('已导出 XLSX', 'success');
+}
+
+async function clearAll() {
+  if (!confirm('确定要清空所有数据和进度吗？此操作无法恢复。建议先导出保存。')) return;
+  await idbClear(STORE_STATE);
+  await idbClear(STORE_ROWS);
+  try { localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY); } catch (e) {}
+  state = {
+    rows: [], fieldMeta: [], fieldDict: {}, refData: {}, refFieldMeta: [],
+    currentIdx: 0, lastPosition: 0, showResumeBanner: false,
+    filter: { status: '', source: '', text: '', fieldFilters: [] },
+    originalHeader: [], mode: 'json', pinnedFields: [],
+    imgSize: 160, modalOpen: false, page: 1, pageSize: 100, lastSavedAt: 0,
+  };
+  invalidateFilterCache();
+  renderAll();
+  toast('已清空', 'success');
+}
+
+// ============= 键盘 =============
+document.addEventListener('keydown', (e) => {
+  if (!state.modalOpen) return;
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') { closeDetail(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { gotoIdx(state.currentIdx - 1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { gotoIdx(state.currentIdx + 1); e.preventDefault(); }
+  else if (e.key === '1') { setStatus('done'); e.preventDefault(); }
+  else if (e.key === '2') { setStatus('issue'); e.preventDefault(); }
+  else if (e.key === '3') { setStatus('skip'); e.preventDefault(); }
+});
+
+// ============= 初始化 =============
+document.getElementById('fileMain').addEventListener('change', e => {
+  const f = e.target.files[0]; if (f) importMainFile(f);
+  e.target.value = '';
+});
+document.getElementById('fileRef').addEventListener('change', e => {
+  const f = e.target.files[0]; if (f) importRefFile(f);
+  e.target.value = '';
+});
+document.getElementById('fileDict').addEventListener('change', e => {
+  const f = e.target.files[0]; if (f) importDictFile(f);
+  e.target.value = '';
+});
+document.getElementById('btnExportOrig').addEventListener('click', exportCSVOriginal);
+document.getElementById('btnExportFlat').addEventListener('click', exportCSVFlat);
+document.getElementById('btnExportXlsx').addEventListener('click', exportXLSX);
+document.getElementById('btnClear').addEventListener('click', clearAll);
+document.getElementById('btnJumpLast').addEventListener('click', jumpToLastPosition);
+document.getElementById('btnSave').addEventListener('click', () => saveState());
+
+// 首次加载
+(async () => {
+  await loadState();
+  renderAll();
+  if (state.rows.length) toast('已恢复上次进度（' + state.rows.length + ' 条）', 'success');
+})();
+</script>
+</body>
+</html>
