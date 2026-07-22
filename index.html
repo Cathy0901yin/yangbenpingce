@@ -197,6 +197,37 @@
   .save-indicator.saved { color: #1a7f37; }
   .save-indicator .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
+  /* 字段值下拉建议 */
+  .fv-dropdown {
+    position: absolute; z-index: 1000; background: #fff;
+    border: 1px solid #d0d7de; border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    max-height: 210px; overflow-y: auto; min-width: 200px;
+    font-size: 12px;
+  }
+  .fv-dropdown .fv-item {
+    padding: 7px 10px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; border-bottom: 1px solid #f6f8fa;
+  }
+  .fv-dropdown .fv-item:last-child { border-bottom: none; }
+  .fv-dropdown .fv-item:hover, .fv-dropdown .fv-item.active { background: #ddf4ff; }
+  .fv-dropdown .fv-item .val {
+    flex: 1; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; max-width: 340px;
+  }
+  .fv-dropdown .fv-item .cnt {
+    color: #8b949e; font-size: 11px; flex-shrink: 0;
+    background: #f6f8fa; padding: 1px 6px; border-radius: 8px;
+  }
+  .fv-dropdown .fv-item.active .cnt { background: #b6e3ff; color: #0969da; }
+  .fv-dropdown .fv-empty { padding: 8px 10px; color: #8b949e; text-align: center; }
+  .fv-dropdown .fv-head {
+    padding: 6px 10px; color: #57606a; font-size: 11px;
+    background: #f6f8fa; border-bottom: 1px solid #eaecef;
+    position: sticky; top: 0;
+  }
+
   .import-hint { font-size: 11px; color: #8b949e; margin-left: 4px; }
 </style>
 </head>
@@ -249,6 +280,7 @@
 </main>
 
 <div id="modalHost"></div>
+<div id="fvDropdown" class="fv-dropdown" style="display:none"></div>
 <script>
 // ============= IndexedDB 存储 =============
 const DB_NAME = 'llm_review_db';
@@ -538,6 +570,7 @@ async function importMainFile(file) {
     state.page = 1;
     state.filter.fieldFilters = [];
     invalidateFilterCache();
+    invalidateFieldValueStats();
     await saveState();
     renderAll();
     toast('已导入 ' + state.rows.length + ' 条样本（图片列：' + (parsed.urlColName || '自动识别') + '）', 'success');
@@ -708,6 +741,172 @@ function filteredRows() {
   return arr;
 }
 
+// ============= 字段值统计 & 下拉建议 =============
+let _fieldValueStats = null; // Map<field_id_str, [{v, c}]> top20 非空
+function invalidateFieldValueStats() { _fieldValueStats = null; }
+function getFieldValueStats(fid) {
+  const key = String(fid);
+  if (!_fieldValueStats) _fieldValueStats = new Map();
+  if (_fieldValueStats.has(key)) return _fieldValueStats.get(key);
+  const cnt = new Map();
+  for (const r of state.rows) {
+    const f = r.fields.find(x => String(x.field_id) === key);
+    if (!f) continue;
+    const v = String(f.value == null ? '' : f.value).trim();
+    if (!v) continue;
+    cnt.set(v, (cnt.get(v) || 0) + 1);
+  }
+  const arr = [...cnt.entries()].map(([v, c]) => ({v, c}))
+    .sort((a,b) => b.c - a.c || (a.v < b.v ? -1 : 1))
+    .slice(0, 20);
+  _fieldValueStats.set(key, arr);
+  return arr;
+}
+
+const _fv = { el: null, target: null, fid: null, mode: null, rowIdx: 0, fieldIdx: 0, items: [], filtered: [], activeIdx: 0, opening: false };
+function _fvGetQuery() {
+  if (!_fv.target) return '';
+  return _fv.mode === 'table' ? _fv.target.innerText : _fv.target.value;
+}
+function _fvUpdate(searchText) {
+  const el = _fv.el; if (!el) return;
+  const q = (searchText || '').trim().toLowerCase();
+  const filtered = q ? _fv.items.filter(it => it.v.toLowerCase().includes(q)) : _fv.items.slice();
+  _fv.filtered = filtered;
+  if (_fv.activeIdx >= filtered.length) _fv.activeIdx = filtered.length - 1;
+  if (_fv.activeIdx < 0) _fv.activeIdx = 0;
+  if (!_fv.items.length) {
+    el.innerHTML = '<div class="fv-empty">该字段暂无历史值</div>';
+    return;
+  }
+  if (!filtered.length) {
+    el.innerHTML = '<div class="fv-head">共 ' + _fv.items.length + ' 个候选</div><div class="fv-empty">无匹配"' + escapeHtml(q) + '"</div>';
+    return;
+  }
+  const head = '<div class="fv-head">按频次 · ' + filtered.length + ' / ' + _fv.items.length + '（键盘 ↑↓ / Enter / Esc）</div>';
+  el.innerHTML = head + filtered.map((it, i) =>
+    '<div class="fv-item ' + (i === _fv.activeIdx ? 'active' : '') + '" data-i="' + i + '" title="' + escapeAttr(it.v) + '">'
+      + '<span class="val">' + escapeHtml(it.v) + '</span>'
+      + '<span class="cnt">' + it.c + '</span>'
+    + '</div>'
+  ).join('');
+  // 滚动到 active
+  const act = el.querySelector('.fv-item.active');
+  if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+}
+function _fvPosition() {
+  const el = _fv.el; const t = _fv.target;
+  if (!el || !t) return;
+  const rect = t.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const dropWidth = Math.max(rect.width, 240);
+  let left = rect.left;
+  if (left + dropWidth > vw - 10) left = vw - dropWidth - 10;
+  if (left < 10) left = 10;
+  // 优先下方；空间不足则上方
+  let top = rect.bottom + 2;
+  const dropH = 220;
+  if (top + dropH > vh - 10 && rect.top - 2 - dropH > 10) top = rect.top - 2 - dropH;
+  el.style.left = (left + window.scrollX) + 'px';
+  el.style.top = (top + window.scrollY) + 'px';
+  el.style.minWidth = dropWidth + 'px';
+  el.style.maxWidth = Math.min(500, vw - 20) + 'px';
+}
+function openFvDropdown(targetEl, fid, opts) {
+  const el = document.getElementById('fvDropdown');
+  if (!el) return;
+  _fv.el = el;
+  _fv.target = targetEl;
+  _fv.fid = fid;
+  _fv.mode = opts.mode;
+  _fv.rowIdx = opts.rowIdx;
+  _fv.fieldIdx = opts.fieldIdx;
+  _fv.items = getFieldValueStats(fid);
+  _fv.activeIdx = 0;
+  _fv.opening = true;
+  _fvUpdate('');
+  _fvPosition();
+  el.style.display = 'block';
+  setTimeout(() => { _fv.opening = false; }, 50);
+}
+function closeFvDropdown() {
+  if (_fv.el) _fv.el.style.display = 'none';
+  _fv.target = null; _fv.filtered = []; _fv.items = [];
+}
+function pickFvItem(i) {
+  const item = _fv.filtered[i]; if (!item || !_fv.target) return;
+  if (_fv.mode === 'table') {
+    const td = _fv.target;
+    td.innerText = item.v;
+    updateFieldForIdx(_fv.rowIdx, _fv.fid, item.v);
+    closeFvDropdown();
+    td.blur();
+  } else {
+    const ta = _fv.target;
+    ta.value = item.v;
+    updateField(_fv.fieldIdx, item.v);
+    closeFvDropdown();
+  }
+}
+
+// 事件委托
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (!t || !t.matches) return;
+  if (t.matches('td.editable[data-fid]')) {
+    const fid = t.getAttribute('data-fid');
+    const idx = Number(t.getAttribute('data-idx'));
+    openFvDropdown(t, fid, { mode: 'table', rowIdx: idx });
+  } else if (t.matches('.field-row textarea[data-fid]')) {
+    const fid = t.getAttribute('data-fid');
+    const fi = Number(t.getAttribute('data-fi'));
+    openFvDropdown(t, fid, { mode: 'modal', fieldIdx: fi });
+  }
+});
+document.addEventListener('input', (e) => {
+  if (!_fv.target || e.target !== _fv.target) return;
+  _fv.activeIdx = 0;
+  _fvUpdate(_fvGetQuery());
+});
+document.addEventListener('focusout', (e) => {
+  if (e.target !== _fv.target) return;
+  setTimeout(() => {
+    if (_fv.opening) return;
+    // 若焦点转移到下拉内则不关闭（mousedown 分支已处理）
+    if (document.activeElement && _fv.el && _fv.el.contains(document.activeElement)) return;
+    closeFvDropdown();
+  }, 180);
+});
+document.addEventListener('mousedown', (e) => {
+  if (!_fv.el || _fv.el.style.display === 'none') return;
+  if (_fv.el.contains(e.target)) {
+    e.preventDefault(); // 阻止目标失焦
+    const item = e.target.closest('.fv-item');
+    if (item) pickFvItem(Number(item.getAttribute('data-i')));
+  } else if (_fv.target && !_fv.target.contains(e.target)) {
+    closeFvDropdown();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (!_fv.el || _fv.el.style.display === 'none') return;
+  if (e.target !== _fv.target) return;
+  if (e.key === 'ArrowDown') {
+    _fv.activeIdx = Math.min(_fv.activeIdx + 1, _fv.filtered.length - 1);
+    _fvUpdate(_fvGetQuery()); e.preventDefault();
+  } else if (e.key === 'ArrowUp') {
+    _fv.activeIdx = Math.max(_fv.activeIdx - 1, 0);
+    _fvUpdate(_fvGetQuery()); e.preventDefault();
+  } else if (e.key === 'Enter' && _fv.mode === 'table') {
+    if (_fv.filtered[_fv.activeIdx]) { pickFvItem(_fv.activeIdx); e.preventDefault(); }
+  } else if (e.key === 'Escape') {
+    closeFvDropdown();
+  }
+});
+window.addEventListener('scroll', () => { if (_fv.target) _fvPosition(); }, true);
+window.addEventListener('resize', () => { if (_fv.target) _fvPosition(); });
+
+
 // ============= 渲染 =============
 function renderAll() {
   const empty = document.getElementById('empty');
@@ -847,7 +1046,8 @@ function renderTable() {
   const meta = state.fieldMeta;
   const pinnedMeta = state.pinnedFields.map(fid => meta.find(m => String(m.field_id) === String(fid))).filter(Boolean);
   const restMeta = meta.filter(m => !isPinned(m.field_id));
-  const sortedMeta = [...pinnedMeta, ...restMeta];
+  // 若有重点字段：仅显示重点字段列；未选择：显示全部
+  const sortedMeta = pinnedMeta.length ? pinnedMeta : meta;
   const filtered = filteredRows();
   const imgSize = state.imgSize;
   const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
@@ -928,6 +1128,7 @@ function renderTableRow(r, i, meta, imgSize) {
         if (!f) return '<td class="' + (p?'col-pinned':'') + '"></td>';
         const modified = f.value !== f.original;
         return '<td class="editable ' + (modified?'modified':'') + ' ' + (p?'col-pinned':'') + '" contenteditable="true" '
+          + 'data-idx="' + i + '" data-fid="' + escapeAttr(String(m.field_id)) + '" '
           + 'onblur="updateFieldForIdx(' + i + ', \'' + escapeAttr(String(m.field_id)) + '\', this.innerText)" '
           + 'title="' + (modified ? '原值: '+escapeAttr(f.original) : '') + '">' + escapeHtml(f.value) + '</td>';
       }).join('')
@@ -1012,7 +1213,7 @@ function renderFieldRow(f, fi, ref, pinned) {
     + '<label>' + pinBtn + escapeHtml(f.field_name || String(f.field_id))
     + ' <span class="fid">#' + escapeHtml(String(f.field_id)) + '</span>'
     + resetBtn + '</label>'
-    + '<textarea rows="2" onchange="updateField(' + fi + ', this.value)" oninput="markDirty(' + fi + ', this.value)">' + escapeHtml(f.value) + '</textarea>'
+    + '<textarea rows="2" data-fi="' + fi + '" data-fid="' + escapeAttr(String(f.field_id)) + '" onchange="updateField(' + fi + ', this.value)" oninput="markDirty(' + fi + ', this.value)">' + escapeHtml(f.value) + '</textarea>'
     + (modified ? '<div class="original">原值：' + escapeHtml(f.original) + '</div>' : '')
     + '</div>';
 }
@@ -1068,6 +1269,7 @@ function updateField(fi, val) {
   // 修改了结果值则自动标记为已核验
   if (changed && val !== f.original && r.status !== 'done') r.status = 'done';
   state.lastPosition = state.currentIdx;
+  if (changed) invalidateFieldValueStats();
   invalidateFilterCache();
   renderModal();
   renderStats();
@@ -1085,6 +1287,7 @@ function updateFieldForIdx(i, fid, val) {
   if (!f) return;
   if (f.value === val) return;
   f.value = val;
+  invalidateFieldValueStats();
   // 修改了结果值则自动标记为已核验
   if (val !== f.original && r.status !== 'done') {
     r.status = 'done';
@@ -1118,6 +1321,7 @@ function resetField(fi) {
   const r = state.rows[state.currentIdx]; if (!r) return;
   const f = r.fields[fi]; if (!f) return;
   f.value = f.original;
+  invalidateFieldValueStats();
   invalidateFilterCache();
   renderModal();
   scheduleSave();
